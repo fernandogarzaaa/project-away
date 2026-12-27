@@ -432,6 +432,11 @@ class StudioTab:  # pragma: no cover - widgets; smoke-tested under Xvfb only
             self.fix_btn.pack(side="right")
             return
         self.cmd.put({"cmd": "wrong"})
+        # v0.1.37: tell the running app too (Settings is another process), the same as saying "that was wrong":
+        # connected agents and the misfire detector hear about it
+        from away.app import app_mailbox
+
+        app_mailbox.post("feedback.wrong", {"source": "gesture-studio"})
 
     def poll(self) -> None:
         latest = None
