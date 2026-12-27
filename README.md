@@ -442,7 +442,7 @@ table as the Tuning sliders, and the whole config must still validate before any
 **CLI:** `away agent status|pair|start|stop|disconnect|agents|revoke ID|connect claude|cursor|snippets|prefs|changes|
 undo|github-token|who` (aliases `away link`, `away remote`), `away mcp`, `away replay FILE`, `away diagnose bundle`.
 
-**Who can see what** (v0.1.38): `away agent who` lists every permission in plain words with the connected agents that
+**Who can see what** (v0.1.37): `away agent who` lists every permission in plain words with the connected agents that
 hold it, and says "nobody" where none do (for example "Let it use my computer: nobody").
 
 **New config keys** (`agent_link:`): `enabled` (true), `remote_ttl_min` (60), `local_ttl_days` (30),

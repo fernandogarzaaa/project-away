@@ -86,7 +86,7 @@ def to_list(scopes: Iterable[str]) -> list[str]:
 
 
 def who_can(agents: Iterable[dict[str, object]]) -> list[tuple[str, list[str]]]:
-    """v0.1.38 "Who can see what": for each permission, in UI order, the names of the agents that hold it.
+    """v0.1.37 "Who can see what": for each permission, in UI order, the names of the agents that hold it.
 
     ``agents`` are the public agent records the running app reports (each with ``name`` and ``scopes``). Names
     keep the order they arrive in, and a name is listed once per permission. A permission nobody holds gets an

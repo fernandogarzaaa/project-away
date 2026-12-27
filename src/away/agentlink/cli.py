@@ -124,7 +124,7 @@ def cmd_agent(args: argparse.Namespace) -> int:
         res = _wait_result(rid, 15.0) or {}
         print(f"Disconnected {(res.get('result') or {}).get('disconnected', 0)} agent(s); the secure link is closed.")
         return 0
-    if action == "who":  # v0.1.38: who can see what, in plain words
+    if action == "who":  # v0.1.37: who can see what, in plain words
         if not alive:
             print("Project Away is not running, so no AI agent can see or do anything on this computer right now.")
             return 0

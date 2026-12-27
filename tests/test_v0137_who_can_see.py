@@ -1,4 +1,4 @@
-"""v0.1.38: "Who can see what" (`away agent who`): every permission in plain words with the agents that hold it."""
+"""v0.1.37: "Who can see what" (`away agent who`): every permission in plain words with the agents that hold it."""
 
 from __future__ import annotations
 
