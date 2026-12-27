@@ -799,6 +799,49 @@ def _merge(obj: Any, data: dict[str, Any], prefix: str, unknown: list[str]) -> A
     return obj
 
 
+def _known_children(path: str) -> list[str] | None:
+    """The setting names allowed under ``path`` ("" = the top level, ``hands.cameras[0]`` = one camera), or None
+    when ``path`` is not a section of settings."""
+    obj: Any = AppConfig()
+    for part in [p for p in path.split(".") if p] if path else []:
+        name = part.split("[", 1)[0]
+        if not is_dataclass(obj) or name not in {f.name for f in fields(obj)}:
+            return None
+        obj = getattr(obj, name)
+        if "[" in part:
+            if name in ("cameras", "disabled_cameras"):
+                obj = CameraSpec()
+            else:
+                return None
+    if not is_dataclass(obj) or isinstance(obj, BindingsConfig):
+        return None
+    return [f.name for f in fields(obj)]
+
+
+def suggest_setting(key: str) -> str | None:
+    """v0.1.38: the setting a misspelt ``key`` probably meant (``hands.cursr`` -> ``hands.cursor``), or None."""
+    import difflib
+
+    parent, _, last = key.rpartition(".")
+    names = _known_children(parent)
+    if not names:
+        return None
+    hits = difflib.get_close_matches(last, names, n=1, cutoff=0.75)
+    if not hits:
+        lowered = {n.lower().replace("-", "_"): n for n in names}  # Smoothing / smooth-ing
+        hit = lowered.get(last.lower().replace("-", "_").replace(" ", "_"))
+        hits = [hit] if hit else []
+    if not hits:
+        return None
+    return f"{parent}.{hits[0]}" if parent else hits[0]
+
+
+def describe_unknown(key: str) -> str:
+    """``key``, plus "(did you mean …?)" when a known setting is spelt almost the same."""
+    hint = suggest_setting(key)
+    return f"{key} (did you mean {hint}?)" if hint else key
+
+
 def _parse_cameras(value: Any, path: str, unknown: list[str]) -> list[CameraSpec]:
     if value is None:
         return []

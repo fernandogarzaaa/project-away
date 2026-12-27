@@ -48,7 +48,8 @@ def test_every_release_page_gets_how_to_install_notes() -> None:
     assert "ProjectAway-<version>-macos-arm64.dmg" in notes and "windows-x64-setup.exe" in notes
     yml = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     publish = yml[yml.index("\n  publish:") :]
-    assert "sparse-checkout: packaging/release-install-notes.md" in publish  # the job had no checkout before
+    sparse = publish[publish.index("sparse-checkout:") : publish.index("sparse-checkout-cone-mode")]
+    assert "packaging/release-install-notes.md" in sparse  # the job had no checkout before
     assert 'sed "s/<version>/${GITHUB_REF_NAME#v}/g" packaging/release-install-notes.md > install-notes.md' in publish
     assert "body_path: install-notes.md" in publish and "append_body: true" in publish  # under the release's notes
 

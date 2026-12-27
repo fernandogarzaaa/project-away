@@ -55,6 +55,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     from away.hands.runtime import bundled_model
 
     info["bundled_models"] = {n: bundled_model(n) is not None for n in ("static_pose.npz", "gesture_tcn.onnx")}
+    info.update(_doctor_downloads(cfg))
     if _doctor_wants_json(args):
         print(json.dumps(info, indent=2, default=str))
     else:
@@ -62,6 +63,28 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
         print("\n".join(doctor_lines(info, frozen=is_frozen())))
     return 0
+
+
+def _doctor_downloads(cfg: cfgmod.AppConfig) -> dict[str, object]:
+    """v0.1.38: what setup still has to download, how big it is, and the free space on that drive. Never raises."""
+    out: dict[str, object] = {"models_to_download": [], "download_mb": 0, "disk_free_mb": None}
+    with contextlib.suppress(Exception):
+        from away.app import frozen, hardware
+
+        mdir = _models_dir(cfg)
+        missing = frozen.missing_models(cfg, mdir)
+        out["models_to_download"] = missing
+        out["download_mb"] = round(frozen.setup_download_mb(cfg, missing))  # what first launch tells people
+        out["disk_free_mb"] = hardware.disk_free_mb(mdir)
+    return out
+
+
+# room to spare on top of the download itself (unpacking, the .part file, Windows needing some free space)
+DOCTOR_DISK_MARGIN_MB = 500
+
+
+def _gb(mb: float) -> str:
+    return f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{int(mb)} MB"
 
 
 # v0.1.36: `away doctor` in a terminal speaks plain words, with one fix per missing piece. Scripts, pipes and
@@ -113,6 +136,7 @@ def doctor_lines(info: dict[str, Any], frozen: bool = False) -> list[str]:
         else:
             fix = f'pip install "project-away[{extra}]"'
         lines.append(f"  MISSING  {label}. Fix: {fix}")
+    setup = "ProjectAway setup" if frozen else "away setup"
     for name, label in DOCTOR_MODELS.items():
         if name not in models:
             continue
@@ -120,11 +144,23 @@ def doctor_lines(info: dict[str, Any], frozen: bool = False) -> list[str]:
             lines.append(f"  OK       {label}")
         else:
             problems += 1
-            setup = "ProjectAway setup" if frozen else "away setup"
             lines.append(f"  MISSING  {label} (not downloaded yet). Fix: {setup}")
+    pending = [str(n) for n in (info.get("models_to_download") or [])]  # type: ignore[attr-defined]
+    if any(n.startswith("whisper-") for n in pending):  # v0.1.38: the big one (the hand/face ones are above)
+        problems += 1
+        lines.append(f"  MISSING  Speech model for voice typing (not downloaded yet). Fix: {setup}")
+    free = info.get("disk_free_mb")
+    need = int(info.get("download_mb") or 0)  # type: ignore[call-overload]
+    if pending and isinstance(free, int) and free < need + DOCTOR_DISK_MARGIN_MB:
+        problems += 1
+        lines.append(
+            f"  PROBLEM  Not enough free disk space for the downloads: they need about {_gb(need)}, and only "
+            f"{_gb(free)} is free. Fix: free up at least {_gb(need + DOCTOR_DISK_MARGIN_MB - free)} "
+            f"(empty the Recycle Bin or Trash, or delete big files you no longer need), then run {setup}"
+        )
     unknown = list(info.get("unknown_config_keys") or [])  # type: ignore[call-overload]
     if unknown:
-        shown = ", ".join(str(k) for k in unknown[:5]) + (" ..." if len(unknown) > 5 else "")
+        shown = ", ".join(cfgmod.describe_unknown(str(k)) for k in unknown[:5]) + (" ..." if len(unknown) > 5 else "")
         lines.append(f"  NOTE     Your settings file has {len(unknown)} setting(s) Project Away ignores: {shown}")
     lines.append("")
     lines.append("Everything looks good." if problems == 0 else f"{problems} thing(s) to fix (see Fix: above).")
@@ -257,7 +293,7 @@ def cmd_run(args: argparse.Namespace) -> int:  # pragma: no cover - needs device
 
     cfg, unknown = cfgmod.load(Path(args.config) if args.config else None)
     for k in unknown:
-        print(f"warning: unknown config key {k}", file=sys.stderr)
+        print(f"warning: unknown config key {cfgmod.describe_unknown(k)}", file=sys.stderr)
     if args.no_hands:
         cfg.hands.enabled = False
     if args.no_voice:
@@ -455,7 +491,7 @@ def cmd_config(args: argparse.Namespace) -> int:
 
         print(yaml.safe_dump(cfgmod.to_dict(cfg), sort_keys=False))
         for k in unknown:
-            print(f"# unknown key ignored: {k}")
+            print(f"# unknown key ignored: {cfgmod.describe_unknown(k)}")
     return 0
 
 
@@ -467,7 +503,7 @@ def _cfg_path(args: argparse.Namespace) -> Path:
 def _load_for_edit(args: argparse.Namespace) -> cfgmod.AppConfig:
     cfg, unknown = cfgmod.load(_cfg_path(args))
     for k in unknown:
-        print(f"warning: unknown config key {k}", file=sys.stderr)
+        print(f"warning: unknown config key {cfgmod.describe_unknown(k)}", file=sys.stderr)
     return cfg
 
 
@@ -1826,13 +1862,75 @@ def cmd_cursor(args: argparse.Namespace) -> int:
     return 0
 
 
+# v0.1.38: words people type that are not commands, and the command they were after
+COMMAND_ALIASES = {
+    "start": "tray",
+    "open": "tray",
+    "launch": "tray",
+    "checkup": "doctor",
+    "check-up": "doctor",
+    "health": "doctor",
+    "fix": "doctor",
+    "install": "setup",
+    "download": "setup",
+    "upgrade": "update",
+    "help": "--help",
+    "version": "--version",
+}
+_COMMAND_EXAMPLES = (
+    "  away tray      start Project Away (the hand icon by the clock)",
+    "  away doctor    check what is installed and how to fix anything missing",
+    "  away --help    every command",
+)
+
+
+def _commands(parser: argparse.ArgumentParser) -> list[str]:
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return list(action.choices)
+    return []
+
+
+def command_help(argv: list[str], parser: argparse.ArgumentParser) -> str | None:
+    """v0.1.38: a plain-words message instead of argparse's wall of choices when there is no command, or the
+    command is misspelt (``away doctr`` -> "Did you mean: away doctor"). None when the command is fine."""
+    import difflib
+
+    first = next((a for a in argv if not a.startswith("-")), None)
+    if any(a in ("-h", "--help", "--version") for a in argv[: argv.index(first) if first else len(argv)]):
+        return None  # argparse handles these
+    commands = _commands(parser)
+    if first is None:
+        return "\n".join(["away needs a command, for example:", *_COMMAND_EXAMPLES])
+    if first in commands:
+        return None
+    hints = difflib.get_close_matches(first.lower(), commands, n=3, cutoff=0.6)
+    alias = COMMAND_ALIASES.get(first.lower())
+    if alias and alias not in hints:
+        hints.insert(0, alias)
+    lines = [f"away: there is no command {first!r}."]
+    if hints:
+        lines.append("Did you mean: " + " or ".join(f"away {h}" for h in hints[:3]) + "?")
+    else:
+        lines.append("For example:")
+        lines.extend(_COMMAND_EXAMPLES)
+    if hints and "--help" not in hints:
+        lines.append("See every command: away --help")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     # Windows: per-monitor DPI awareness before pynput or tkinter exist, so monitor rectangles and cursor
     # moves share physical pixels (no-op elsewhere; AWAY_DPI_AWARE=0 turns it off)
     from away.control.monitors import enable_dpi_awareness
 
     enable_dpi_awareness()
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    friendly = command_help(list(sys.argv[1:] if argv is None else argv), parser)
+    if friendly is not None:
+        print(friendly, file=sys.stderr)
+        return 2
+    args = parser.parse_args(argv)
     # crash.log for every entry point (v0.1.16): faulthandler dumps all threads on a fatal error, uncaught
     # exceptions go to away.log and crash.log; idempotent (the frozen exe and the tray app call it too)
     from away.app import crashlog

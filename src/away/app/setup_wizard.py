@@ -84,7 +84,7 @@ def run(
     assume = True if yes else None
     cfg, unknown = cfgmod.load()
     if unknown:
-        rep.warnings.append("ignored unknown config keys: " + ", ".join(unknown))
+        rep.warnings.append("ignored unknown config keys: " + ", ".join(cfgmod.describe_unknown(k) for k in unknown))
     mdir = Path(cfg.models_dir) if cfg.models_dir else paths.models_dir()
     out(
         "Project Away setup: the bridge between you and your AI agents, controlled by your hands, face and voice.\n"

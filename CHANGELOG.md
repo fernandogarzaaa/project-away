@@ -3,6 +3,23 @@
 Release notes for Project Away, newest first. The newest release is summarised at the end of the
 [README](README.md). Downloads: https://github.com/fernandogarzaaa/project-away/releases
 
+## What's new in 0.1.37
+
+- **The Mac Settings window says when your settings file had a mistake.** It opens on the default settings (as
+  0.1.36 does everywhere) and now shows that in an orange line at the top instead of silently looking reset. The
+  line goes away once you change a setting, which writes a good file again; your old file stays as
+  `config.yaml.broken`.
+- **Settings > Live agent lists your last wake attempts**: "Sent to <name>", "Too late for <name>: ...",
+  "Not sent to ...", newest first with the time, so "it ignored me" has an answer. The running app keeps the last
+  20 in `liveagent/attempts.json` in its data folder (the sentence and the time, nothing else).
+- **Gesture Studio's "That was wrong" button reaches the running app**, the same as saying "that was wrong":
+  connected agents and the misfire check hear about it, not only Studio's 'no gesture' examples. Settings leaves a
+  small note in the data folder that the app picks up within a second (only this one message is accepted, and an
+  old note is ignored).
+- **"Who can see what" in one command**: `away agent who` lists every permission (see my gestures, see my camera,
+  see my screen, change my settings, use my computer, run checks, share my logs) with the connected agents that
+  have it, and says "nobody" where none do.
+
 ## What's new in 0.1.36
 
 - **A settings file with a typo no longer stops Project Away.** It starts on the default settings, keeps a copy of
