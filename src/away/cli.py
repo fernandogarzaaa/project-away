@@ -97,6 +97,9 @@ def doctor_lines(info: dict[str, Any], frozen: bool = False) -> list[str]:
     models: dict[str, bool] = info.get("models") or {}  # type: ignore[assignment]
     lines = [f"Project Away {info.get('version', '?')} check-up", ""]
     problems = 0
+    if info.get("config_problem"):  # v0.1.36: a settings file with a typo (the app runs on defaults)
+        problems += 1
+        lines.append(f"  PROBLEM  {info['config_problem']} Fix: correct the file, or delete it to start fresh")
     for keys, label, extra in DOCTOR_FEATURES:
         missing = [m for key in keys for m, ok in (extras.get(key) or {}).items() if not ok]
         if not missing:

@@ -90,3 +90,13 @@ def test_doctor_json_reports_the_problem(monkeypatch: pytest.MonkeyPatch, tmp_pa
     assert cli.main(["doctor"]) == 0
     info = json.loads(capsys.readouterr().out)
     assert "default settings" in info["config_problem"]
+
+
+def test_doctor_plain_words_names_the_fix() -> None:
+    from away import cli
+
+    info = {"version": "1", "extras": {}, "models": {}, "config_problem": "Your settings file has a mistake."}
+    out = cli.doctor_lines(info)
+    line = next(ln for ln in out if "PROBLEM" in ln)
+    assert "Your settings file has a mistake." in line and "Fix:" in line
+    assert "1 thing(s) to fix (see Fix: above)." in out
