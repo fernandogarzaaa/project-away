@@ -3,6 +3,26 @@
 Release notes for Project Away, newest first. The newest release is summarised at the end of the
 [README](README.md). Downloads: https://github.com/fernandogarzaaa/project-away/releases
 
+## What's new in 0.1.35
+
+The Mac release: Project Away now feels like a Mac app and uses the Mac's own hardware.
+
+- **Dictation on the Apple GPU.** On Apple Silicon, Whisper runs through MLX: about 7x faster than before on an M5
+  (an 8 s phrase in 0.25 s instead of 1.9 s). It falls back to the CPU by itself if the GPU path fails.
+- **Tracking on the Neural Engine.** Hand-landmark and eye tracking use Core ML where it measures faster (about 6x and
+  20x on an M5); the other models stay on the CPU.
+- **A native Settings window** (SwiftUI, Liquid Glass on macOS 26+): sidebar, search, a Permissions page, one window
+  at a time. Tabs not ported yet open the classic window through "More settings".
+- **Permissions that survive updates.** Mac builds are signed with one fixed certificate instead of ad hoc, so macOS
+  no longer drops Accessibility and Input Monitoring on every update. Coming from 0.1.34 you allow them once more;
+  the app clears the old build's leftover entries itself.
+- **A new app icon**, a menu bar icon that follows light and dark mode, and native macOS notifications.
+- **Errors are kept.** An app opened from Finder gets /dev/null for its output, so every Mac error was lost; they now
+  go to away.log.
+- **Mac-native hardware text**: unified memory instead of VRAM, and no NVIDIA GPU pack offer.
+- The new icon on Windows and Linux too, and macOS-only releases (Windows and Linux skip a release without their
+  installer).
+
 ## What's new in 0.1.34
 
 A Mac fix. On macOS 27, Project Away could quit by itself a few seconds after it started, with nothing in
