@@ -141,6 +141,8 @@ struct SettingsDocument: Codable {
     let cameras: [CameraRow]
     let permissions: [PermissionRow]
     let commands: [String: [String]]
+    // v0.1.37: plain words when the settings file could not be read (the window opened on the defaults)
+    let load_problem: String?
 }
 
 struct BridgeResponse: Decodable {
