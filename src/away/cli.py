@@ -37,7 +37,7 @@ def _models_dir(cfg: cfgmod.AppConfig) -> Path:
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
-    cfg, unknown = cfgmod.load()
+    cfg, unknown, problem = cfgmod.load_or_defaults()
     info: dict[str, object] = {
         "version": __version__,
         "python": sys.version.split()[0],
@@ -50,6 +50,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             for n in ("hand_landmarker.task", "face_landmarker.task", "gesture_tcn.onnx", "static_pose.npz")
         },
         "unknown_config_keys": unknown,
+        "config_problem": problem,
     }
     from away.hands.runtime import bundled_model
 

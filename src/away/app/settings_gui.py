@@ -191,8 +191,9 @@ class SettingsModel:
 
     def __init__(self, cfg: AppConfig | None = None, path: Path | None = None) -> None:
         self.path = path or cfgmod.config_path()
+        self.load_problem = ""  # v0.1.36: plain words when the settings file could not be read
         if cfg is None:
-            cfg, _ = cfgmod.load(self.path)
+            cfg, _, self.load_problem = cfgmod.load_or_defaults(self.path)
         self.cfg = cfg
         self._saved = copy.deepcopy(cfg)
         self.profile = "default"
@@ -1625,7 +1626,8 @@ class SettingsWindow:  # pragma: no cover - widgets; smoke-tested under Xvfb onl
         # the tabs scroll instead. Status text gets its own full-width row under the buttons.
         status_row = ttk.Frame(root, padding=(8, 0, 8, 6))
         status_row.pack(side="bottom", fill="x")
-        self.status = tk.StringVar(value=status_text("config", model.path))
+        # v0.1.36: an unreadable settings file opens on defaults and says so where the user is looking
+        self.status = tk.StringVar(value=getattr(model, "load_problem", "") or status_text("config", model.path))
         status_lbl = ttk.Label(status_row, textvariable=self.status, foreground="#555", anchor="w", justify="left")
         status_lbl.pack(fill="x")
         status_row.bind("<Configure>", lambda e: status_lbl.configure(wraplength=status_wraplength(e.width)))

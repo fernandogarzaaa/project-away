@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import sys
@@ -1035,9 +1036,17 @@ def open_running_settings() -> None:
 
 def load_tray_config() -> tuple[Any, bool]:
     """Load the app config. Returns (cfg, had_config); had_config tells first-run apart."""
+    global config_problem
     had_config = cfgmod.config_path().exists()  # v0.1.20: an existing user is not shown the first-run guide
-    cfg, _ = cfgmod.load()
+    try:
+        cfg, _ = cfgmod.load()
+    except Exception as exc:  # v0.1.36: a broken settings file starts the app on defaults (a copy is kept)
+        cfg, config_problem = cfgmod.recover_unreadable(cfgmod.config_path(), exc)
+        logging.getLogger("away.tray").warning("settings file unreadable (%s): %s", exc, config_problem)
     return cfg, had_config
+
+
+config_problem = ""  # v0.1.36: set by load_tray_config when the settings file could not be read
 
 
 def create_tray_app(cfg: Any) -> tuple[Any, TrayController]:
@@ -1163,6 +1172,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - needs a de
             from away.comfort.actions import launch_first_run
 
             launch_first_run()
+    if config_problem:
+        callbacks.notify("Project Away", config_problem)
     if crash_note:
         ctl.crash_note = f"{crash_note} ({crashlog.crash_log_path()})"
         callbacks.notify("Project Away", ctl.crash_note)
