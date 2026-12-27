@@ -19,7 +19,7 @@ def targets(keep_config: bool = False) -> list[Path]:
 
 def config_files() -> list[Path]:
     d = paths.config_dir()
-    return [d / "config.yaml", d / "config.yaml.bak"]
+    return [d / "config.yaml", d / "config.yaml.bak", d / "config.yaml.before-reset"]
 
 
 def _remove(p: Path, keep: list[Path]) -> None:

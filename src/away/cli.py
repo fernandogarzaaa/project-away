@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -479,12 +480,58 @@ def cmd_train(args: argparse.Namespace) -> int:  # pragma: no cover - needs torc
     return 0
 
 
+def before_reset_path(p: Path) -> Path:
+    """v0.1.39: the copy `away config init` keeps of the settings it replaced (``config.yaml.before-reset``).
+    Unlike ``config.yaml.bak`` it is not replaced by the next settings change, so the old settings stay
+    reachable until the next reset."""
+    return p.with_name(p.name + ".before-reset")
+
+
+def keep_before_reset(p: Path) -> Path | str | None:
+    """Copy the settings file aside before a reset. The copy's path; None when there was no file; a plain-words
+    problem (and nothing changed) when the copy could not be made."""
+    import shutil
+
+    if not p.exists():
+        return None
+    kept = before_reset_path(p)
+    try:
+        shutil.copyfile(p, kept)
+    except OSError as exc:
+        return f"could not keep a copy of your settings in {kept} ({exc}); nothing was changed"
+    return kept
+
+
+def _restore_before_reset(p: Path) -> int:
+    kept = before_reset_path(p)
+    if not kept.exists():
+        return _fail("there are no earlier settings to bring back: away config restore undoes away config init")
+    try:
+        cfg, unknown = cfgmod.load(kept)
+        cfgmod.save(cfg, p)
+    except Exception as exc:  # a damaged copy: say so, change nothing
+        return _fail(f"the saved copy {kept} cannot be used ({exc}); your current settings were not changed")
+    print(f"brought back your settings from before the reset ({kept} -> {p})")
+    for k in unknown:
+        print(f"# unknown key ignored: {cfgmod.describe_unknown(k)}")
+    return 0
+
+
 def cmd_config(args: argparse.Namespace) -> int:
     if args.action == "path":
         print(cfgmod.config_path())
     elif args.action == "init":
-        p = cfgmod.save(cfgmod.AppConfig())
+        p = cfgmod.config_path()
+        kept = keep_before_reset(p)
+        if isinstance(kept, str):
+            return _fail(kept)
+        p = cfgmod.save(cfgmod.AppConfig(), p)
         print(f"wrote defaults to {p}")
+        if kept is not None:
+            print(f"Your previous settings are kept in {kept}")
+            print("To get them back: away config restore")
+    elif args.action == "restore":
+        return _restore_before_reset(cfgmod.config_path())
     else:
         cfg, unknown = cfgmod.load()
         import yaml
@@ -525,7 +572,7 @@ def cmd_bindings(args: argparse.Namespace) -> int:
     b = cfg.bindings
     prof = getattr(args, "profile", None) or "default"
     if prof not in b.profiles:
-        return _fail(f"no profile named {prof!r} (have: {', '.join(b.profiles)})")
+        return _fail(_no_profile(prof, list(b.profiles)))
     if args.action == "list":
         rows = list_rows(b, prof)
         if args.json:
@@ -588,6 +635,20 @@ def cmd_bindings(args: argparse.Namespace) -> int:
     return 0
 
 
+def _no_profile(name: str, have: list[str], with_auto: bool = False) -> str:
+    """v0.1.39: plain words, with a "did you mean" for a misspelt profile name."""
+    import difflib
+
+    names = [*have, "auto"] if with_auto else list(have)
+    hint = (
+        difflib.get_close_matches(name, names, n=1, cutoff=0.6) or [n for n in names if n.lower() == name.lower()][:1]
+    )
+    msg = f"there is no profile called {name!r}."
+    if hint:
+        msg += f" Did you mean {hint[0]!r}?"
+    return msg + f" Your profiles: {', '.join(have)}" + (" (or 'auto' to pick by app)" if with_auto else "")
+
+
 def cmd_profile(args: argparse.Namespace) -> int:
     path = _cfg_path(args)
     try:
@@ -609,15 +670,20 @@ def cmd_profile(args: argparse.Namespace) -> int:
     try:
         if args.action == "use":
             if args.name != "auto" and args.name not in b.profiles:
-                raise ValueError(f"no profile named {args.name!r} (have: {', '.join(b.profiles)}, or 'auto')")
+                raise ValueError(_no_profile(args.name, list(b.profiles), with_auto=True))
             b.active_profile = args.name
             msg = f"active profile: {args.name}"
         elif args.action == "new":
             b.new_profile(args.name, args.apps or [], args.copy_from)
             msg = f"created profile {args.name!r} for {', '.join(args.apps) if args.apps else 'no apps yet'}"
         else:  # remove
-            if args.name == "default" or args.name not in b.profiles:
-                raise ValueError(f"cannot remove {args.name!r}")
+            if args.name == "default":
+                raise ValueError(
+                    "the 'default' profile cannot be removed: it is the one every app uses when no other profile "
+                    "matches. To undo your changes to it: away bindings reset --profile default"
+                )
+            if args.name not in b.profiles:
+                raise ValueError(_no_profile(args.name, list(b.profiles)))
             del b.profiles[args.name]
             if b.active_profile == args.name:
                 b.active_profile = "auto"
@@ -650,6 +716,60 @@ VOICE_SHOW_KEYS = (
 )
 
 
+# v0.1.39: `away voice <setting> <value>` explains a bad value in plain words. Ranges match config.validate
+# (tests/test_v0139_voice_values.py checks they stay in step).
+VOICE_NUMBERS: dict[str, tuple[str, type, float, float, str]] = {
+    "sensitivity": ("vad_sensitivity", float, 0.0, 1.0, "0.5"),
+    "listen-seconds": ("listen_seconds", float, 3.0, 30.0, "8"),
+    "agent-pause-ms": ("agent_end_silence_ms", int, 150, 1500, "450"),
+}
+VOICE_WORDS: dict[str, tuple[str, ...]] = {
+    "mode": ("always_on", "push_to_talk", "toggle"),
+    "intent": ("dictation", "command"),
+    "conversational": ("on", "off"),
+    "listen-sound": ("on", "off"),
+}
+_ON_OFF = ("on", "off", "true", "false", "1", "0", "yes", "no")
+
+
+def _plain_number(n: float) -> str:
+    return str(int(n)) if float(n).is_integer() else str(n)
+
+
+def voice_value(action: str, raw: str) -> float | int:
+    """The number for ``away voice <action> <raw>``; ValueError in plain words when it is not a number in range."""
+    import math
+
+    _attr, kind, lo, hi, example = VOICE_NUMBERS[action]
+    text = raw.strip().rstrip("%").replace(",", ".") if kind is float else raw.strip()
+    needs = (
+        f"away voice {action} needs a number from {_plain_number(lo)} to {_plain_number(hi)}, "
+        f"for example: away voice {action} {example}"
+    )
+    try:
+        num = float(text)
+    except ValueError:
+        raise ValueError(f"{needs} (you typed {raw!r})") from None
+    if math.isnan(num) or not (lo <= num <= hi):
+        raise ValueError(f"{needs} (you typed {raw!r})")
+    return round(num) if kind is int else num
+
+
+def voice_word_error(action: str, raw: str) -> str | None:
+    """Plain words for a value ``away voice <action>`` does not take (None when it is fine)."""
+    import difflib
+
+    words = VOICE_WORDS.get(action)
+    if not words:
+        return None
+    allowed = _ON_OFF if words == ("on", "off") else words
+    if raw.lower() in allowed:
+        return None
+    hint = difflib.get_close_matches(raw.lower().replace("-", "_").replace(" ", "_"), words, n=1, cutoff=0.6)
+    msg = f"away voice {action} can be " + ", ".join(words[:-1]) + f" or {words[-1]} (you typed {raw!r})"
+    return msg + (f". Did you mean: away voice {action} {hint[0]}?" if hint else "")
+
+
 def cmd_voice(args: argparse.Namespace) -> int:
     path = _cfg_path(args)
     try:
@@ -678,20 +798,25 @@ def cmd_voice(args: argparse.Namespace) -> int:
         else:
             print(v.wake_word if v.wake_word_enabled else "off")
         return 0
+    if args.action in VOICE_NUMBERS:
+        try:
+            num = voice_value(args.action, val)
+        except ValueError as exc:
+            return _fail(exc)
+        setattr(v, VOICE_NUMBERS[args.action][0], num)
+        val = _plain_number(num)
+    elif (word_problem := voice_word_error(args.action, val)) is not None:
+        return _fail(word_problem)
     try:
-        if args.action == "wake-word":
+        if args.action in VOICE_NUMBERS:
+            pass
+        elif args.action == "wake-word":
             if val.lower() in ("off", "none", "false"):
                 v.wake_word_enabled = False
             else:
                 v.wake_word_enabled = True
                 if val.lower() not in ("on", "true"):
                     v.wake_word = val
-        elif attr == "vad_sensitivity":
-            v.vad_sensitivity = float(val)
-        elif attr == "listen_seconds":
-            v.listen_seconds = float(val)
-        elif attr == "agent_end_silence_ms":
-            v.agent_end_silence_ms = int(float(val))
         elif attr in ("conversational", "listen_sound"):
             if val.lower() not in ("on", "off", "true", "false", "1", "0", "yes", "no"):
                 raise ValueError(f"voice {args.action} must be on or off")
@@ -1635,8 +1760,8 @@ def build_parser() -> argparse.ArgumentParser:
     t.add_argument("--epochs", type=int, default=30)
     t.set_defaults(fn=cmd_train)
 
-    cf = sub.add_parser("config", help="show | path | init")
-    cf.add_argument("action", choices=["show", "path", "init"], nargs="?", default="show")
+    cf = sub.add_parser("config", help="show | path | init (reset to defaults) | restore (undo the last init)")
+    cf.add_argument("action", choices=["show", "path", "init", "restore"], nargs="?", default="show")
     cf.set_defaults(fn=cmd_config)
 
     bd = sub.add_parser("bindings", help="list | set | reset | export | import trigger -> action bindings")
@@ -1903,7 +2028,7 @@ def command_help(argv: list[str], parser: argparse.ArgumentParser) -> str | None
     if first is None:
         return "\n".join(["away needs a command, for example:", *_COMMAND_EXAMPLES])
     if first in commands:
-        return None
+        return action_help(argv, first, parser)
     hints = difflib.get_close_matches(first.lower(), commands, n=3, cutoff=0.6)
     alias = COMMAND_ALIASES.get(first.lower())
     if alias and alias not in hints:
@@ -1917,6 +2042,87 @@ def command_help(argv: list[str], parser: argparse.ArgumentParser) -> str | None
     if hints and "--help" not in hints:
         lines.append("See every command: away --help")
     return "\n".join(lines)
+
+
+def _subparser(parser: argparse.ArgumentParser, name: str) -> argparse.ArgumentParser | None:
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            sp = action.choices.get(name)
+            return sp if isinstance(sp, argparse.ArgumentParser) else None
+    return None
+
+
+def _first_choices(parser: argparse.ArgumentParser) -> list[str]:
+    """The fixed words a sub-command's first positional takes (``away voice`` -> show, mode, ...), or []."""
+    for action in parser._actions:
+        if action.option_strings:
+            continue
+        if isinstance(action, argparse._SubParsersAction):
+            return list(action.choices)
+        return [str(c) for c in action.choices] if action.choices else []
+    return []
+
+
+def action_help(argv: list[str], command: str, parser: argparse.ArgumentParser) -> str | None:
+    """v0.1.39: ``away voice mod`` -> "Did you mean: away voice mode?" and the words it takes, instead of argparse's
+    usage block and "invalid choice: 'mod' (choose from ...)". None when the word is fine (or not checkable)."""
+    import difflib
+
+    sub = _subparser(parser, command)
+    if sub is None:
+        return None
+    rest = argv[argv.index(command) + 1 :]
+    if not rest or rest[0].startswith("-"):
+        return None  # options first, a missing word, or -h: argparse handles these
+    word, choices = rest[0], _first_choices(sub)
+    if not choices or word in choices:
+        return None
+    hints = difflib.get_close_matches(word.lower(), choices, n=3, cutoff=0.6)
+    if word.lower() in choices and word.lower() not in hints:
+        hints.insert(0, word.lower())  # VOICE -> voice
+    lines = [f"away {command}: there is no {word!r}."]
+    if hints:
+        lines.append("Did you mean: " + " or ".join(f"away {command} {h}" for h in hints) + "?")
+    lines.append(f"away {command} takes: " + ", ".join(choices))
+    lines.append(f"More help: away {command} --help")
+    return "\n".join(lines)
+
+
+UNEXPECTED_ERROR_HELP = (
+    "To send the details to whoever helps you: away diagnose bundle",
+    "To see the full technical details here, run it again with AWAY_DEBUG=1 set.",
+)
+
+
+def unexpected_error_lines(exc: BaseException, command: str, log_file: Path | str | None) -> list[str]:
+    """v0.1.39: what ``away`` prints when a command hits an error nobody planned for: two plain lines and where
+    the details went, instead of a Python traceback. The traceback itself goes to crash.log and away.log."""
+    what = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+    if len(what) > 160:
+        what = what[:157] + "..."
+    lines = [f"Sorry, 'away {command}' stopped because of a problem it did not expect: {what}"]
+    if log_file:
+        lines.append(f"The details are saved in {log_file}")
+    lines.extend(UNEXPECTED_ERROR_HELP)
+    return lines
+
+
+def _record_unexpected(exc: BaseException, entry: str) -> Path | None:
+    """The traceback into crash.log and away.log (best effort); the crash.log path when it was written."""
+    import logging
+    import traceback
+
+    from away.app import crashlog
+
+    text = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+    with contextlib.suppress(Exception):
+        logging.getLogger("away.cli").error("Unexpected error in %s:\n%s", entry, text.rstrip())
+    if crashlog._state.get("file") is None:
+        return None
+    crashlog.write(f"{crashlog.UNCAUGHT_MARKER} in the main thread ({entry}):\n{text}")
+    with contextlib.suppress(Exception):
+        return crashlog.crash_log_path()
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1936,8 +2142,19 @@ def main(argv: list[str] | None = None) -> int:
     from away.app import crashlog
 
     cmd = str(getattr(args, "command", "") or getattr(getattr(args, "fn", None), "__name__", "cli"))
-    crashlog.install({"cmd_settings": "settings", "cmd_tray": "tray"}.get(cmd, f"cli {cmd}".strip()))
-    return int(args.fn(args))
+    entry = {"cmd_settings": "settings", "cmd_tray": "tray"}.get(cmd, f"cli {cmd}".strip())
+    crashlog.install(entry)
+    try:
+        return int(args.fn(args))
+    except KeyboardInterrupt:  # Ctrl+C: a short word, not a traceback
+        print("\nStopped.", file=sys.stderr)
+        return 130
+    except Exception as exc:
+        if os.environ.get("AWAY_DEBUG", "").strip() not in ("", "0"):
+            raise
+        log_file = _record_unexpected(exc, entry)
+        print("\n".join(unexpected_error_lines(exc, str(getattr(args, "cmd", "") or cmd), log_file)), file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
