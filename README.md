@@ -2178,6 +2178,9 @@ and wake-word engines and NeMo-Speech.cpp as pinned files, each checked against 
   connected agents and the misfire check hear about it, not only Studio's 'no gesture' examples. Settings leaves a
   small note in the data folder that the app picks up within a second (only this one message is accepted, and an
   old note is ignored).
+- **"Who can see what" in one command**: `away agent who` lists every permission (see my gestures, see my camera,
+  see my screen, change my settings, use my computer, run checks, share my logs) with the connected agents that
+  have it, and says "nobody" where none do.
 
 Older releases: see [CHANGELOG.md](CHANGELOG.md).
 
