@@ -421,8 +421,17 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          sparse-checkout: packaging/release-install-notes.md
+          sparse-checkout: |
+            packaging/release-install-notes.md
+            scripts/release_latest.py
           sparse-checkout-cone-mode: false
+      - name: Latest only when this is the highest version (an older release published late must not take "Latest")
+        id: latest
+        # v0.1.38: the in-app updater reads releases/latest. If the tag lookup fails the script sees no tags and
+        # keeps GitHub's old behaviour (Latest).
+        run: |
+          git ls-remote --tags origin 'v*' | python3 scripts/release_latest.py "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
       - name: How-to-install notes for the release page (the file names carry this version)
         run: |
           sed "s/<version>/${GITHUB_REF_NAME#v}/g" packaging/release-install-notes.md > install-notes.md
@@ -450,6 +459,7 @@ jobs:
           # runs after python-dist, linux, windows and macos all passed (needs:), including the installer smoke tests.
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}  # v1.2.0-rc.1 -> pre-release (beta channel only)
+          make_latest: ${{ steps.latest.outputs.make_latest }}
           # how to install, under whatever notes the release already has (a release made on github.com keeps them)
           body_path: install-notes.md
           append_body: true
