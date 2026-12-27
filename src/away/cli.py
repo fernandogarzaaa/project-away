@@ -55,6 +55,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     from away.hands.runtime import bundled_model
 
     info["bundled_models"] = {n: bundled_model(n) is not None for n in ("static_pose.npz", "gesture_tcn.onnx")}
+    info.update(_doctor_downloads(cfg))
     if _doctor_wants_json(args):
         print(json.dumps(info, indent=2, default=str))
     else:
@@ -62,6 +63,43 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
         print("\n".join(doctor_lines(info, frozen=is_frozen())))
     return 0
+
+
+def download_size_mb(names: list[str]) -> int:
+    """Roughly how many MB the models in ``names`` (as :func:`away.app.frozen.missing_models` names them) take."""
+    from away.app import models as modelsmod
+
+    sizes = {mf.name: mf.size_mb for mf in modelsmod.MEDIAPIPE_MODELS}
+    total = 0.0
+    for n in names:
+        if n in sizes:
+            total += sizes[n]
+            continue
+        model = n.removeprefix("whisper-mlx-").removeprefix("whisper-")
+        total += modelsmod.ASR_SIZES_MB.get(model, 500)
+    return int(round(total))
+
+
+def _doctor_downloads(cfg: cfgmod.AppConfig) -> dict[str, object]:
+    """v0.1.38: what setup still has to download, how big it is, and the free space on that drive. Never raises."""
+    out: dict[str, object] = {"models_to_download": [], "download_mb": 0, "disk_free_mb": None}
+    with contextlib.suppress(Exception):
+        from away.app import frozen, hardware
+
+        mdir = _models_dir(cfg)
+        missing = frozen.missing_models(cfg, mdir)
+        out["models_to_download"] = missing
+        out["download_mb"] = download_size_mb(missing)
+        out["disk_free_mb"] = hardware.disk_free_mb(mdir)
+    return out
+
+
+# room to spare on top of the download itself (unpacking, the .part file, Windows needing some free space)
+DOCTOR_DISK_MARGIN_MB = 500
+
+
+def _gb(mb: float) -> str:
+    return f"{mb / 1024:.1f} GB" if mb >= 1024 else f"{int(mb)} MB"
 
 
 # v0.1.36: `away doctor` in a terminal speaks plain words, with one fix per missing piece. Scripts, pipes and
@@ -113,6 +151,7 @@ def doctor_lines(info: dict[str, Any], frozen: bool = False) -> list[str]:
         else:
             fix = f'pip install "project-away[{extra}]"'
         lines.append(f"  MISSING  {label}. Fix: {fix}")
+    setup = "ProjectAway setup" if frozen else "away setup"
     for name, label in DOCTOR_MODELS.items():
         if name not in models:
             continue
@@ -120,11 +159,23 @@ def doctor_lines(info: dict[str, Any], frozen: bool = False) -> list[str]:
             lines.append(f"  OK       {label}")
         else:
             problems += 1
-            setup = "ProjectAway setup" if frozen else "away setup"
             lines.append(f"  MISSING  {label} (not downloaded yet). Fix: {setup}")
+    pending = [str(n) for n in (info.get("models_to_download") or [])]  # type: ignore[attr-defined]
+    if any(n.startswith("whisper-") for n in pending):  # v0.1.38: the big one (the hand/face ones are above)
+        problems += 1
+        lines.append(f"  MISSING  Speech model for voice typing (not downloaded yet). Fix: {setup}")
+    free = info.get("disk_free_mb")
+    need = int(info.get("download_mb") or 0)  # type: ignore[call-overload]
+    if pending and isinstance(free, int) and free < need + DOCTOR_DISK_MARGIN_MB:
+        problems += 1
+        lines.append(
+            f"  PROBLEM  Not enough free disk space for the downloads: they need about {_gb(need)}, and only "
+            f"{_gb(free)} is free. Fix: free up at least {_gb(need + DOCTOR_DISK_MARGIN_MB - free)} "
+            f"(empty the Recycle Bin or Trash, or delete big files you no longer need), then run {setup}"
+        )
     unknown = list(info.get("unknown_config_keys") or [])  # type: ignore[call-overload]
     if unknown:
-        shown = ", ".join(str(k) for k in unknown[:5]) + (" ..." if len(unknown) > 5 else "")
+        shown = ", ".join(cfgmod.describe_unknown(str(k)) for k in unknown[:5]) + (" ..." if len(unknown) > 5 else "")
         lines.append(f"  NOTE     Your settings file has {len(unknown)} setting(s) Project Away ignores: {shown}")
     lines.append("")
     lines.append("Everything looks good." if problems == 0 else f"{problems} thing(s) to fix (see Fix: above).")
@@ -257,7 +308,7 @@ def cmd_run(args: argparse.Namespace) -> int:  # pragma: no cover - needs device
 
     cfg, unknown = cfgmod.load(Path(args.config) if args.config else None)
     for k in unknown:
-        print(f"warning: unknown config key {k}", file=sys.stderr)
+        print(f"warning: unknown config key {cfgmod.describe_unknown(k)}", file=sys.stderr)
     if args.no_hands:
         cfg.hands.enabled = False
     if args.no_voice:
@@ -455,7 +506,7 @@ def cmd_config(args: argparse.Namespace) -> int:
 
         print(yaml.safe_dump(cfgmod.to_dict(cfg), sort_keys=False))
         for k in unknown:
-            print(f"# unknown key ignored: {k}")
+            print(f"# unknown key ignored: {cfgmod.describe_unknown(k)}")
     return 0
 
 
@@ -467,7 +518,7 @@ def _cfg_path(args: argparse.Namespace) -> Path:
 def _load_for_edit(args: argparse.Namespace) -> cfgmod.AppConfig:
     cfg, unknown = cfgmod.load(_cfg_path(args))
     for k in unknown:
-        print(f"warning: unknown config key {k}", file=sys.stderr)
+        print(f"warning: unknown config key {cfgmod.describe_unknown(k)}", file=sys.stderr)
     return cfg
 
 
