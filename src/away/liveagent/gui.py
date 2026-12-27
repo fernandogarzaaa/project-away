@@ -205,6 +205,30 @@ class LivePanel:
     def recent_turns(self, n: int = 30) -> list[dict[str, Any]]:
         return load_log(self.data_dir / "liveagent" / "turns.jsonl", n)
 
+    def recent_attempts(self, n: int = 10) -> list[dict[str, Any]]:
+        """v0.1.37: what happened to the last "Hey <name>" attempts in the running app, newest first, each with
+        a short ``time`` and the plain-words ``text`` ("Too late for Sunday: ...", "Sent to Sunday")."""
+        import time as _time
+
+        from away.liveagent.integrate import load_attempts
+
+        out = []
+        today = _time.strftime("%Y-%m-%d")
+        for a in load_attempts(self.data_dir, n):
+            lt = _time.localtime(a["at"]) if a["at"] > 0 else None
+            when = ""
+            if lt is not None:
+                when = _time.strftime("%H:%M:%S" if _time.strftime("%Y-%m-%d", lt) == today else "%b %d %H:%M", lt)
+            out.append({**a, "time": when})
+        return out
+
+    def attempts_text(self, n: int = 10) -> str:
+        """The lines shown under "Recent wake attempts" (one per attempt, or a plain hint when there are none)."""
+        rows = self.recent_attempts(n)
+        if not rows:
+            return f'No wake attempts yet. Say "Hey {self.s.name}" while Project Away is running.'
+        return "\n".join(f"{r['time']:<12} {r['text']}" if r["time"] else r["text"] for r in rows)
+
     def test_jev(self) -> str:
         from away.liveagent import jev
 
@@ -530,6 +554,12 @@ def build_panel(win: Any, parent: Any) -> LivePanel:
     adv_btn.configure(command=toggle_adv)
     adv_btn.pack(anchor="w", pady=(8, 0))
 
+    # --- v0.1.37: recent wake attempts ("Hey <name>" that was heard, sent, too late, not sent ...)
+    wf = ttk.LabelFrame(f, text="Recent wake attempts", padding=6)
+    wf.pack(fill="x", pady=6)
+    attempts = tk.StringVar(value=panel.attempts_text())
+    ttk.Label(wf, textvariable=attempts, wraplength=620, justify="left", font="TkFixedFont").pack(anchor="w")
+
     # --- recent turns
     tf = ttk.LabelFrame(f, text="Recent turns", padding=6)
     tf.pack(fill="both", expand=True, pady=6)
@@ -556,6 +586,7 @@ def build_panel(win: Any, parent: Any) -> LivePanel:
                 ),
             )
         spent.set(f"Spent today: ${panel.runtime.ledger.spent_today():.2f}")
+        attempts.set(panel.attempts_text())
 
     ttk.Button(tf, text="Refresh", command=refresh_turns).pack(anchor="w", pady=2)
     refresh_providers()
