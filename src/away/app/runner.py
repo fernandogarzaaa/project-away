@@ -957,12 +957,21 @@ class AwayApp:  # pragma: no cover - device threads; exercised manually on real 
                 self.bus.publish("monitors.changed", {"layout": new.summary()})
 
     # config hot-reload (settings GUI / CLI write the file) --------------------
+    def _deliver_mailbox(self) -> None:
+        """v0.1.37: messages the Settings window left for the running app (Gesture Studio's "That was wrong" ->
+        ``feedback.wrong``, like the spoken one), published on the bus. Checked once a second with the config."""
+        from away.app import app_mailbox
+
+        with contextlib.suppress(Exception):
+            app_mailbox.deliver(self.bus.publish)
+
     def _watch_config(self) -> None:
         from away import config as cfgmod
 
         path = self.config_path or paths.config_file()
         last = path.stat().st_mtime if path.exists() else 0.0
         while not self.stop_event.wait(1.0):
+            self._deliver_mailbox()
             m = path.stat().st_mtime if path.exists() else 0.0
             if m == last:
                 continue

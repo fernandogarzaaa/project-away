@@ -19,6 +19,6 @@ glue lives in `away/agentlink/integrations.py` (tests: `tests/test_v0120_release
 - [x] Settings window tab counts follow the notebook (`len(w._scrollers) == len(nb.tabs())`).
 - [x] `config.AppConfig`: all sections merged; `CONFIG_VERSION` unchanged (new sections are additive).
 - [x] v0.1.36: an agent op edits Studio's zone *maps* (`zones` domain, ops `ignore` / `allow` / `clear`).
-- [ ] Not done: feeding
-      Studio's "That was wrong" button (Settings process) into the tray app's `feedback.wrong` (needs IPC
-      between the two processes; the voice command "that was wrong" already reaches agents).
+- [x] v0.1.37: Studio's "That was wrong" button (Settings process) reaches the tray app's `feedback.wrong`
+      through a small file mailbox in the data folder (`away/app/app_mailbox.py`, allow-listed topics only),
+      the same event the voice command "that was wrong" raises.
