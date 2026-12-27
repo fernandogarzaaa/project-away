@@ -26,13 +26,6 @@ def _info(**over: Any) -> dict[str, Any]:
     return info
 
 
-def test_download_sizes_add_up() -> None:
-    assert cli.download_size_mb(["whisper-large-v3-turbo"]) == 1620
-    assert cli.download_size_mb(["hand_landmarker.task", "face_landmarker.task", "whisper-small"]) == 497
-    assert cli.download_size_mb(["whisper-mlx-small"]) == 485
-    assert cli.download_size_mb([]) == 0
-
-
 def test_missing_speech_model_names_setup() -> None:
     info = _info(models_to_download=["whisper-small"], download_mb=485, disk_free_mb=50_000)
     bad = [ln for ln in cli.doctor_lines(info) if "MISSING" in ln]
@@ -67,12 +60,24 @@ def test_cli_json_reports_downloads_and_free_space(
     from away.app import frozen, hardware
 
     monkeypatch.setattr(frozen, "missing_models", lambda cfg=None, models_dir=None: ["whisper-small"])
+    monkeypatch.setattr(frozen, "setup_download_mb", lambda cfg, missing=None: 485.0 if missing else 0.0)
     monkeypatch.setattr(hardware, "disk_free_mb", lambda path=None: 123)
     assert cli.main(["doctor", "--json"]) == 0
     info = json.loads(capsys.readouterr().out)
     assert info["models_to_download"] == ["whisper-small"]
     assert info["download_mb"] == 485 and info["disk_free_mb"] == 123
     assert "extras" in info and "models" in info  # the keys scripts already read are unchanged
+
+
+def test_real_sizes_come_from_the_first_launch_estimate(monkeypatch: pytest.MonkeyPatch) -> None:
+    from away.app import frozen, hardware
+
+    cfg = cfgmod.AppConfig()
+    cfg.voice.asr_model = "large-v3-turbo"
+    monkeypatch.setattr(frozen, "missing_models", lambda cfg=None, models_dir=None: ["whisper-large-v3-turbo"])
+    monkeypatch.setattr(hardware, "disk_free_mb", lambda path=None: 900)
+    out = cli._doctor_downloads(cfg)
+    assert out == {"models_to_download": ["whisper-large-v3-turbo"], "download_mb": 1620, "disk_free_mb": 900}
 
 
 def test_a_failing_check_never_breaks_the_doctor(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -65,21 +65,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 0
 
 
-def download_size_mb(names: list[str]) -> int:
-    """Roughly how many MB the models in ``names`` (as :func:`away.app.frozen.missing_models` names them) take."""
-    from away.app import models as modelsmod
-
-    sizes = {mf.name: mf.size_mb for mf in modelsmod.MEDIAPIPE_MODELS}
-    total = 0.0
-    for n in names:
-        if n in sizes:
-            total += sizes[n]
-            continue
-        model = n.removeprefix("whisper-mlx-").removeprefix("whisper-")
-        total += modelsmod.ASR_SIZES_MB.get(model, 500)
-    return int(round(total))
-
-
 def _doctor_downloads(cfg: cfgmod.AppConfig) -> dict[str, object]:
     """v0.1.38: what setup still has to download, how big it is, and the free space on that drive. Never raises."""
     out: dict[str, object] = {"models_to_download": [], "download_mb": 0, "disk_free_mb": None}
@@ -89,7 +74,7 @@ def _doctor_downloads(cfg: cfgmod.AppConfig) -> dict[str, object]:
         mdir = _models_dir(cfg)
         missing = frozen.missing_models(cfg, mdir)
         out["models_to_download"] = missing
-        out["download_mb"] = download_size_mb(missing)
+        out["download_mb"] = int(round(frozen.setup_download_mb(cfg, missing)))  # what first launch tells people
         out["disk_free_mb"] = hardware.disk_free_mb(mdir)
     return out
 
@@ -1877,13 +1862,75 @@ def cmd_cursor(args: argparse.Namespace) -> int:
     return 0
 
 
+# v0.1.38: words people type that are not commands, and the command they were after
+COMMAND_ALIASES = {
+    "start": "tray",
+    "open": "tray",
+    "launch": "tray",
+    "checkup": "doctor",
+    "check-up": "doctor",
+    "health": "doctor",
+    "fix": "doctor",
+    "install": "setup",
+    "download": "setup",
+    "upgrade": "update",
+    "help": "--help",
+    "version": "--version",
+}
+_COMMAND_EXAMPLES = (
+    "  away tray      start Project Away (the hand icon by the clock)",
+    "  away doctor    check what is installed and how to fix anything missing",
+    "  away --help    every command",
+)
+
+
+def _commands(parser: argparse.ArgumentParser) -> list[str]:
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            return list(action.choices)
+    return []
+
+
+def command_help(argv: list[str], parser: argparse.ArgumentParser) -> str | None:
+    """v0.1.38: a plain-words message instead of argparse's wall of choices when there is no command, or the
+    command is misspelt (``away doctr`` -> "Did you mean: away doctor"). None when the command is fine."""
+    import difflib
+
+    first = next((a for a in argv if not a.startswith("-")), None)
+    if any(a in ("-h", "--help", "--version") for a in argv[: argv.index(first) if first else len(argv)]):
+        return None  # argparse handles these
+    commands = _commands(parser)
+    if first is None:
+        return "\n".join(["away needs a command, for example:", *_COMMAND_EXAMPLES])
+    if first in commands:
+        return None
+    hints = difflib.get_close_matches(first.lower(), commands, n=3, cutoff=0.6)
+    alias = COMMAND_ALIASES.get(first.lower())
+    if alias and alias not in hints:
+        hints.insert(0, alias)
+    lines = [f"away: there is no command {first!r}."]
+    if hints:
+        lines.append("Did you mean: " + " or ".join(f"away {h}" for h in hints[:3]) + "?")
+    else:
+        lines.append("For example:")
+        lines.extend(_COMMAND_EXAMPLES)
+    if hints and "--help" not in hints:
+        lines.append("See every command: away --help")
+    return "\n".join(lines)
+
+
 def main(argv: list[str] | None = None) -> int:
     # Windows: per-monitor DPI awareness before pynput or tkinter exist, so monitor rectangles and cursor
     # moves share physical pixels (no-op elsewhere; AWAY_DPI_AWARE=0 turns it off)
     from away.control.monitors import enable_dpi_awareness
 
     enable_dpi_awareness()
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    friendly = command_help(list(sys.argv[1:] if argv is None else argv), parser)
+    if friendly is not None:
+        print(friendly, file=sys.stderr)
+        return 2
+    args = parser.parse_args(argv)
     # crash.log for every entry point (v0.1.16): faulthandler dumps all threads on a fatal error, uncaught
     # exceptions go to away.log and crash.log; idempotent (the frozen exe and the tray app call it too)
     from away.app import crashlog
