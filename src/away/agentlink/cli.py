@@ -124,6 +124,15 @@ def cmd_agent(args: argparse.Namespace) -> int:
         res = _wait_result(rid, 15.0) or {}
         print(f"Disconnected {(res.get('result') or {}).get('disconnected', 0)} agent(s); the secure link is closed.")
         return 0
+    if action == "who":  # v0.1.37: who can see what, in plain words
+        if not alive:
+            print("Project Away is not running, so no AI agent can see or do anything on this computer right now.")
+            return 0
+        print("Who can see what on this computer:")
+        for line in perms.who_can_lines(host.read_state().get("agents") or []):
+            print(f"  {line}")
+        print("To take a permission away: Settings > Agent Link, or `away agent revoke AGENT_ID`.")
+        return 0
     if action == "agents":
         for a in (host.read_state().get("agents") or []) if alive else []:
             print(json.dumps(a))
@@ -439,7 +448,7 @@ def add_parsers(sub: Any) -> None:
     ag = sub.add_parser(
         "agent",
         aliases=["link", "remote"],
-        help="connect AI agents (Claude, ChatGPT, Cursor...): status | pair | connect claude|cursor | disconnect",
+        help="connect AI agents (Claude, ChatGPT, Cursor...): status | who | pair | connect claude|cursor | disconnect",
     )
     ag.add_argument(
         "action",
@@ -461,6 +470,7 @@ def add_parsers(sub: Any) -> None:
             "github-token",
             "named-tunnel",
             "tokens",
+            "who",
         ],
     )
     ag.add_argument("value", nargs="?")

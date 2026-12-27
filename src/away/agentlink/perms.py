@@ -83,3 +83,34 @@ def describe(scopes: Iterable[str], verbose: bool = False) -> list[str]:
 def to_list(scopes: Iterable[str]) -> list[str]:
     have = set(scopes)
     return [s for s in ALL if s in have]
+
+
+def who_can(agents: Iterable[dict[str, object]]) -> list[tuple[str, list[str]]]:
+    """v0.1.37 "Who can see what": for each permission, in UI order, the names of the agents that hold it.
+
+    ``agents`` are the public agent records the running app reports (each with ``name`` and ``scopes``). Names
+    keep the order they arrive in, and a name is listed once per permission. A permission nobody holds gets an
+    empty list, so the person can see at a glance that, for example, nobody can see their camera.
+    """
+    rows: list[tuple[str, list[str]]] = []
+    agents = list(agents)
+    for p in PERMISSIONS:
+        names: list[str] = []
+        for a in agents:
+            raw = a.get("scopes") or ()
+            scopes = {str(s) for s in raw} if isinstance(raw, (list, tuple, set, frozenset)) else set()
+            if p.scope == READ:
+                scopes.add(READ)  # read is always granted to a connected agent
+            name = str(a.get("name") or "AI agent")
+            if p.scope in scopes and name not in names:
+                names.append(name)
+        rows.append((p.label, names))
+    return rows
+
+
+def who_can_lines(agents: Iterable[dict[str, object]]) -> list[str]:
+    """Plain words for ``away agent who``: one line per permission, "nobody" when no agent holds it."""
+    agents = list(agents)
+    if not agents:
+        return ["No AI agent is connected, so none of them can see or do anything on this computer."]
+    return [f"{label}: {', '.join(names) if names else 'nobody'}" for label, names in who_can(agents)]

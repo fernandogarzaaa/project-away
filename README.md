@@ -440,7 +440,10 @@ typing (normal waits at most half its timeout); `high` shows at once.
 table as the Tuning sliders, and the whole config must still validate before anything is saved.
 
 **CLI:** `away agent status|pair|start|stop|disconnect|agents|revoke ID|connect claude|cursor|snippets|prefs|changes|
-undo|github-token` (aliases `away link`, `away remote`), `away mcp`, `away replay FILE`, `away diagnose bundle`.
+undo|github-token|who` (aliases `away link`, `away remote`), `away mcp`, `away replay FILE`, `away diagnose bundle`.
+
+**Who can see what** (v0.1.37): `away agent who` lists every permission in plain words with the connected agents that
+hold it, and says "nobody" where none do (for example "Let it use my computer: nobody").
 
 **New config keys** (`agent_link:`): `enabled` (true), `remote_ttl_min` (60), `local_ttl_days` (30),
 `pairing_ttl_s` (600), `control_ttl_min` (30), `port` (0 = any), `rate_per_s` (10) / `rate_burst` (40),
