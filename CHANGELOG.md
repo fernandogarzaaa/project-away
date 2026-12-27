@@ -3,6 +3,20 @@
 Release notes for Project Away, newest first. The newest release is summarised at the end of the
 [README](README.md). Downloads: https://github.com/fernandogarzaaa/project-away/releases
 
+## What's new in 0.1.36
+
+- **A settings file with a typo no longer stops Project Away.** It starts on the default settings, keeps a copy of
+  your file as `config.yaml.broken` and tells you so (tray notice, Settings status line, `away doctor`).
+- **`away doctor` speaks plain words**: what works, what is missing, and the one command that fixes each piece.
+  Scripts and `away doctor --json` still get the full JSON.
+- **Agents can set where gestures work**: "ignore my hand in the bottom left of the camera" edits Gesture Studio's
+  zone map (`zones` domain: `ignore` / `allow` / `clear`). You approve it first, Undo puts it back, and an agent
+  can never leave less than a quarter of the camera picture for your hands.
+- **Camera hand-over**: the app now says who borrowed the camera before it lets go, so the tray and Agent Link
+  never show the camera as free while Settings or Calibrate is using it (this also fixed a Windows CI failure).
+- Older release notes moved to [CHANGELOG.md](CHANGELOG.md); CI and release actions moved to their Node 24
+  versions; type-check fixes for mypy 2.5.
+
 ## What's new in 0.1.35
 
 The Mac release: Project Away now feels like a Mac app and uses the Mac's own hardware.

@@ -2162,19 +2162,19 @@ and wake-word engines and NeMo-Speech.cpp as pinned files, each checked against 
 | Keep this agent connected: persistent agent tokens (v0.1.24) | Issuing on "Keep this agent connected" (REST pairing over a real local HTTP server), reconnecting with the token after a real host restart with no prompt (REST and MCP Streamable HTTP with the official client), the 24 h sliding session, revoke dropping a live event stream and ending the agent's MCP session at once, rotation with a one-hour grace on an injectable clock (and an old-token stream ending with its grace), hash-only storage, shown once, per-address backoff (429), the 30 / 90 days / never choices, Settings rows and the CLI tested; the Agent tokens section is smoke-tested under Xvfb. **Untested on real hardware**: a real agent (for example Cookie) keeping a token across a real reboot of the user's PC, through a real Cloudflare link, and the Settings section on Windows |
 | A link that survives restarts (v0.1.24) | Refresh tokens (rotation, grace, expiry, revoke), keep-link restart, rendezvous signing / verification and publishing with a fake relay, the move notices, named-tunnel settings and the client's follow-and-refresh tested. **Untested live**: a real Cloudflare quick or named tunnel, real ntfy.sh, a real agent reconnecting after a real reboot |
 
-## What's new in 0.1.36
+## What's new in 0.1.37
 
-- **A settings file with a typo no longer stops Project Away.** It starts on the default settings, keeps a copy of
-  your file as `config.yaml.broken` and tells you so (tray notice, Settings status line, `away doctor`).
-- **`away doctor` speaks plain words**: what works, what is missing, and the one command that fixes each piece.
-  Scripts and `away doctor --json` still get the full JSON.
-- **Agents can set where gestures work**: "ignore my hand in the bottom left of the camera" edits Gesture Studio's
-  zone map (`zones` domain: `ignore` / `allow` / `clear`). You approve it first, Undo puts it back, and an agent
-  can never leave less than a quarter of the camera picture for your hands.
-- **Camera hand-over**: the app now says who borrowed the camera before it lets go, so the tray and Agent Link
-  never show the camera as free while Settings or Calibrate is using it (this also fixed a Windows CI failure).
-- Older release notes moved to [CHANGELOG.md](CHANGELOG.md); CI and release actions moved to their Node 24
-  versions; type-check fixes for mypy 2.5.
+- **The Mac Settings window says when your settings file had a mistake.** It opens on the default settings (as
+  0.1.36 does everywhere) and now shows that in an orange line at the top instead of silently looking reset. The
+  line goes away once you change a setting, which writes a good file again; your old file stays as
+  `config.yaml.broken`.
+- **Settings > Live agent lists your last wake attempts**: "Sent to <name>", "Too late for <name>: ...",
+  "Not sent to ...", newest first with the time, so "it ignored me" has an answer. The running app keeps the last
+  20 in `liveagent/attempts.json` in its data folder (the sentence and the time, nothing else).
+- **Gesture Studio's "That was wrong" button reaches the running app**, the same as saying "that was wrong":
+  connected agents and the misfire check hear about it, not only Studio's 'no gesture' examples. Settings leaves a
+  small note in the data folder that the app picks up within a second (only this one message is accepted, and an
+  old note is ignored).
 
 Older releases: see [CHANGELOG.md](CHANGELOG.md).
 
