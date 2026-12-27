@@ -386,8 +386,10 @@ def load_attempts(data_dir: Path, n: int = 10) -> list[dict[str, Any]]:
         except (TypeError, ValueError):
             at = 0.0
         out.append({"at": at, "kind": str(r.get("kind") or ""), "text": r["text"]})
-    out.sort(key=lambda r: r["at"], reverse=True)
-    return out[: max(0, n)]
+    # Newest first. The file is written oldest first, so equal times (Windows' clock ticks every ~15 ms, so two
+    # attempts in a row can share one) keep their file order as the tie-break instead of coming out reversed.
+    ordered = sorted(enumerate(out), key=lambda p: (p[1]["at"], p[0]), reverse=True)
+    return [r for _, r in ordered][: max(0, n)]
 
 
 # ------------------------------------------------------------------------------------------------ Agent Link domain

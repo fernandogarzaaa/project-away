@@ -59,6 +59,21 @@ def test_running_app_writes_its_attempts_where_settings_reads_them(tmp_path: Pat
     assert texts[1].startswith("Too late for Sunday")
 
 
+def test_equal_times_keep_the_order_they_happened_in(tmp_path: Path) -> None:
+    """Windows CI 2026-12-27: two attempts in one clock tick came out oldest first. The file order breaks ties."""
+    rows = [
+        {"at": 100.0, "kind": "expired", "text": "Too late for Sunday"},
+        {"at": 100.0, "kind": "sent", "text": "Sent to Sunday"},
+        {"at": 99.0, "kind": "sent", "text": "older, written out of order"},
+    ]
+    save_attempts(tmp_path, rows)
+    assert [a["text"] for a in load_attempts(tmp_path)] == [
+        "Sent to Sunday",
+        "Too late for Sunday",
+        "older, written out of order",
+    ]
+
+
 def test_nothing_is_written_while_the_live_agent_is_off(tmp_path: Path) -> None:
     host = _host(tmp_path, enabled=False)
     host.note_attempt("expired", "", "late")
