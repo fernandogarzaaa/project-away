@@ -2165,22 +2165,20 @@ and wake-word engines and NeMo-Speech.cpp as pinned files, each checked against 
 | Keep this agent connected: persistent agent tokens (v0.1.24) | Issuing on "Keep this agent connected" (REST pairing over a real local HTTP server), reconnecting with the token after a real host restart with no prompt (REST and MCP Streamable HTTP with the official client), the 24 h sliding session, revoke dropping a live event stream and ending the agent's MCP session at once, rotation with a one-hour grace on an injectable clock (and an old-token stream ending with its grace), hash-only storage, shown once, per-address backoff (429), the 30 / 90 days / never choices, Settings rows and the CLI tested; the Agent tokens section is smoke-tested under Xvfb. **Untested on real hardware**: a real agent (for example Cookie) keeping a token across a real reboot of the user's PC, through a real Cloudflare link, and the Settings section on Windows |
 | A link that survives restarts (v0.1.24) | Refresh tokens (rotation, grace, expiry, revoke), keep-link restart, rendezvous signing / verification and publishing with a fake relay, the move notices, named-tunnel settings and the client's follow-and-refresh tested. **Untested live**: a real Cloudflare quick or named tunnel, real ntfy.sh, a real agent reconnecting after a real reboot |
 
-## What's new in 0.1.37
+## What's new in 0.1.38
 
-- **The Mac Settings window says when your settings file had a mistake.** It opens on the default settings (as
-  0.1.36 does everywhere) and now shows that in an orange line at the top instead of silently looking reset. The
-  line goes away once you change a setting, which writes a good file again; your old file stays as
-  `config.yaml.broken`.
-- **Settings > Live agent lists your last wake attempts**: "Sent to <name>", "Too late for <name>: ...",
-  "Not sent to ...", newest first with the time, so "it ignored me" has an answer. The running app keeps the last
-  20 in `liveagent/attempts.json` in its data folder (the sentence and the time, nothing else).
-- **Gesture Studio's "That was wrong" button reaches the running app**, the same as saying "that was wrong":
-  connected agents and the misfire check hear about it, not only Studio's 'no gesture' examples. Settings leaves a
-  small note in the data folder that the app picks up within a second (only this one message is accepted, and an
-  old note is ignored).
-- **"Who can see what" in one command**: `away agent who` lists every permission (see my gestures, see my camera,
-  see my screen, change my settings, use my computer, run checks, share my logs) with the connected agents that
-  have it, and says "nobody" where none do.
+- **`away doctor` checks the downloads too**: it says when the speech model for voice typing is not downloaded
+  yet, and when the drive is too full for the downloads (about 1.6 GB on a typical install) it says how much to
+  free up before running setup, instead of setup failing part way.
+- **Misspelt settings get a "did you mean"**: a setting Project Away ignores because of a typo now shows the one it
+  probably meant, for example `hands.cursr (did you mean hands.cursor?)`, in `away doctor`, `away config show`,
+  setup and the warnings.
+- **Typing `away` on its own, or a misspelt command, gives a short answer**: `away doctr` says
+  "Did you mean: away doctor?", everyday words like `away start` point at `away tray`, and plain `away` shows
+  three examples, instead of a long list of command names.
+- **The newest version always stays "Latest" on the download page.** An older release that finishes building late
+  (one waited hours for a Mac build machine) no longer takes the "Latest" label, so the in-app updater and the
+  download link always offer the newest version.
 
 Older releases: see [CHANGELOG.md](CHANGELOG.md).
 

@@ -74,7 +74,7 @@ def _doctor_downloads(cfg: cfgmod.AppConfig) -> dict[str, object]:
         mdir = _models_dir(cfg)
         missing = frozen.missing_models(cfg, mdir)
         out["models_to_download"] = missing
-        out["download_mb"] = int(round(frozen.setup_download_mb(cfg, missing)))  # what first launch tells people
+        out["download_mb"] = round(frozen.setup_download_mb(cfg, missing))  # what first launch tells people
         out["disk_free_mb"] = hardware.disk_free_mb(mdir)
     return out
 
