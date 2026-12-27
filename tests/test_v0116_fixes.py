@@ -781,7 +781,8 @@ def test_runner_hands_over_only_after_the_devices_are_free() -> None:
     )
     app.stop_event.wait = lambda s: None  # type: ignore[method-assign]
     app._wait_handover([0, 1])
-    assert order[:3] == ["wait_free", "clear_owner", "ack"]
+    # v0.1.36: who has the camera is published before the acknowledgement the borrower waits on
+    assert order[:4] == ["wait_free", "clear_owner", "publish camera.handover True", "ack"]
     assert order.count("ack") == 2  # the acknowledgement is kept fresh while the borrower works
     assert order[-1] == "publish camera.handover False"
 

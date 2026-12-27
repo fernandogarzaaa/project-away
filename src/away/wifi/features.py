@@ -140,7 +140,8 @@ def window_features(csi: Cx | None, rssi: F | None, fs: float) -> dict[str, floa
         feats["doppler_peak_hz"] = float(f[int(np.argmax(prof))]) if prof.any() else 0.0
         # burst duration: fraction of time the short-time energy exceeds half its max
         st = np.convolve(np.abs(np.diff(pc)), np.ones(5) / 5, mode="same")
-        feats["burst_fraction"] = float((st > 0.5 * st.max()).mean()) if st.max() > 0 else 0.0
+        peak = float(np.max(st))
+        feats["burst_fraction"] = float((st > 0.5 * peak).mean()) if peak > 0 else 0.0
         if h.shape[1] >= 2:
             net, total = ratio_rotation(h)
             feats["rotation_net"] = net

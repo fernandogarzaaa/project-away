@@ -155,10 +155,10 @@ class CameraLoop:
         from away.app.camera_share import borrower_label, in_use_status
 
         self.share.clear_owner()
-        self.share.ack_released(self.cameras)
         req = getattr(self.share, "requester", None)
         who = (req() if callable(req) else None) or "settings"
         self.in_use_by = borrower_label(who)
+        # v0.1.36: publish who has the camera before the acknowledgement the borrower waits on (see runner)
         self.publish(
             "camera.handover",
             {
@@ -169,6 +169,7 @@ class CameraLoop:
                 "status": in_use_status(who),
             },
         )
+        self.share.ack_released(self.cameras)
         share = self.share
         # v0.1.21: a request that seems gone is read once more before the camera is reopened (see still_requested)
         still = getattr(share, "still_requested", None)
