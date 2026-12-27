@@ -113,7 +113,9 @@ def build(backend: Backend, name: str = "Project Away", screen_fps: Callable[[],
           "value": 1.8}, ...] or simply {"hands.cursor.gain": 1.8} (bindings: key "gesture:pinch", value
           "mouse:click"; presets: op "apply"; a failing camera: {"domain": "cameras", "op": "disable", "key":
           "<camera name>"}, undoable; models: {"domain": "models", "op": "switch", "key": "stt", "value":
-          "whisper-small-cpu"} or op "mode" with key light|balanced|best), `why` = the reason, citing the
+          "whisper-small-cpu"} or op "mode" with key light|balanced|best; where gestures work: {"domain":
+          "zones", "op": "ignore"|"allow", "key": "map", "value": [left, top, right, bottom]} in fractions of the
+          mirrored preview, or op "clear"), `why` = the reason, citing the
           person's preference. By default the person approves a before/after first.
         - action="undo": `what` = "last" | "today" | a change id. action="history": recent changes (`limit`).
         - action="config": the whole configuration (secrets redacted)."""

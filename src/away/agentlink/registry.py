@@ -7,7 +7,8 @@ uses. Each applied operation returns its inverse, which is how every change can 
 Built-in domains on ``main``:
 
 * ``settings`` - every slider in :func:`away.config.tunable_ranges` plus a few safe choices/switches
-* ``zones`` - the absolute-mode active region and the dead zones
+* ``zones`` - the absolute-mode active region, the dead zones and (v0.1.36) Gesture Studio's zone map: ``ignore`` /
+  ``allow`` a rectangle of the camera picture, or ``clear`` the map (never below a quarter of the picture working)
 * ``bindings`` - trigger -> action, per profile (never ``shell``, never launching programs; URLs are fine)
 * ``custom_gestures`` - enable/disable a recorded custom gesture, the model threshold and the repeat cooldown
 * ``profiles`` - per-app profiles: create/delete, which apps, which is active, per-profile tuning
@@ -40,10 +41,7 @@ from typing import Any
 from away import config as cfgmod
 from away.voice.language import AGENT_CHOICES as LANG_CHOICES
 
-MERGE_TODO: tuple[str, ...] = (
-    "blocked zones from an agent ('ignore my hand in this part of the camera'): Gesture Studio has zone maps; "
-    "a 'zones' op that edits them is not exposed yet",
-)
+MERGE_TODO: tuple[str, ...] = ()  # v0.1.36: zone maps are an agent op now (zones: ignore / allow / clear)
 
 FORBIDDEN_PREFIXES = (
     "bindings.allow_shell",
@@ -296,10 +294,105 @@ def zones_list(cfg: Any) -> list[dict[str, Any]]:
     for key, (lo, hi, v) in ranges(cfg).items():
         if "dead_zone" in key:
             out.append({"key": key, "title": title_for(key), "value": v, "min": lo, "max": hi, "kind": "number"})
+    out.append(_zone_map_item(cfg))
     return out
 
 
+def _zone_map_item(cfg: Any) -> dict[str, Any]:
+    from away.studio.zones import zone_map_from_dict
+
+    cam, d = _zone_map_entry(cfg, "default")
+    share = 1.0
+    if d is not None:
+        with contextlib.suppress(ValueError):
+            share = zone_map_from_dict(d).active_fraction()
+    return {
+        "key": ZONE_MAP_KEY,
+        "title": "Where in the camera picture gestures work (Gesture Studio zones)",
+        "value": {"camera": cam, "works_in": round(share, 2), "map": d},
+        "kind": "zone_map",
+        "ops": list(ZONE_MAP_OPS),
+        "help": "op ignore|allow with value [left, top, right, bottom] (fractions of the preview picture, "
+        "mirrored like the person sees it) and an optional profile; op clear removes the map",
+    }
+
+
+ZONE_MAP_KEY = "map"
+ZONE_MAP_OPS = ("ignore", "allow", "clear")
+MIN_GESTURE_AREA = 0.25  # an agent may never leave less than a quarter of the picture where gestures work
+MIN_ZONE_SIDE = 0.05
+
+
+def _zone_map_entry(cfg: Any, profile: str) -> tuple[str, Any]:
+    from away.studio.zones import camera_key
+
+    cam = camera_key(cfg)
+    per = cfg.zones.maps.get(cam)
+    return cam, copy.deepcopy(per.get(profile)) if isinstance(per, dict) else None
+
+
+def _zone_box(value: Any) -> tuple[float, float, float, float]:
+    try:
+        box = tuple(float(x) for x in value)
+    except (TypeError, ValueError):
+        raise ChangeError("a zone is [left, top, right, bottom] between 0 and 1") from None
+    if len(box) != 4 or not (0.0 <= box[0] < box[2] <= 1.0 and 0.0 <= box[1] < box[3] <= 1.0):
+        raise ChangeError("a zone is [left, top, right, bottom] with 0 <= left < right <= 1, same for top/bottom")
+    if (box[2] - box[0]) < MIN_ZONE_SIDE or (box[3] - box[1]) < MIN_ZONE_SIDE:
+        raise ChangeError("a zone must be at least 5% of the camera picture wide and tall")
+    return box  # type: ignore[return-value]
+
+
+def zone_map_apply(cfg: Any, op: Op) -> Applied:
+    """v0.1.36: Gesture Studio's zone map from an agent ("ignore my hand in the bottom left of the camera").
+
+    ``{"domain": "zones", "op": "ignore"|"allow", "key": "map", "value": [left, top, right, bottom],
+    "profile": "default"}`` adds a rectangle (fractions of the camera picture as the person sees it in the preview,
+    mirrored) to the map of the primary camera + profile; ``"op": "clear"`` removes that map (gestures work
+    everywhere). Refused when it would leave less than a quarter of the picture where gestures work, so an agent
+    can never lock the person's hands out. Undo restores the map exactly as it was."""
+    from away.studio.zones import ACTIVE, IGNORE, ZoneMap, ZoneRect, lookup_map, store_map, zone_map_from_dict
+
+    profile = op.profile or "default"
+    cam, before = _zone_map_entry(cfg, profile)
+    maps = cfg.zones.maps
+    if op.op == "restore":  # undo only (internal)
+        store_map(maps, cam, profile, None if op.value is None else zone_map_from_dict(op.value))
+        _cam, after = _zone_map_entry(cfg, profile)
+        return Applied(
+            op, before, after, [Op("zones", "restore", ZONE_MAP_KEY, before, profile)], "Gesture zone map restored"
+        )
+    if op.op not in ZONE_MAP_OPS:
+        raise ChangeError(f"zone map changes are {', '.join(ZONE_MAP_OPS)}")
+    if op.op == "clear":
+        store_map(maps, cam, profile, None)
+        text = "Gesture zones cleared: gestures work everywhere in the camera picture"
+    else:
+        box = _zone_box(op.value)
+        try:
+            zm, _src = lookup_map(maps, cam, profile)
+        except ValueError:
+            zm = None
+        zm = zm if zm is not None else ZoneMap()
+        mode = IGNORE if op.op == "ignore" else ACTIVE
+        zm.rects.append(ZoneRect(box[0], box[1], box[2], box[3], mode))
+        left = zm.active_fraction()
+        if left < MIN_GESTURE_AREA:
+            raise ChangeError(
+                f"that would leave only {left:.0%} of the camera picture for gestures; "
+                f"keep at least {MIN_GESTURE_AREA:.0%} (clear the zones first if they are in the way)"
+            )
+        store_map(maps, cam, profile, None if zm.is_open() else zm)
+        what = "Ignore gestures in" if mode == IGNORE else "Allow gestures in"
+        text = f"{what} {_fmt(list(box))} of the camera picture ({left:.0%} of it works now)"
+    _cam, after = _zone_map_entry(cfg, profile)
+    # not low risk: even with "apply low-risk fixes at once", the person says Yes to where their hands work
+    return Applied(op, before, after, [Op("zones", "restore", ZONE_MAP_KEY, before, profile)], text)
+
+
 def zones_apply(cfg: Any, op: Op) -> Applied:
+    if op.key == ZONE_MAP_KEY:
+        return zone_map_apply(cfg, op)
     if op.key in ZONE_KEYS:
         if op.op != "set":
             raise ChangeError("zones only support 'set'")
@@ -733,7 +826,7 @@ def domains(store: PresetStore | None = None) -> dict[str, Domain]:
 
     out = {
         "settings": Domain("settings", "Settings", settings_list, settings_apply),
-        "zones": Domain("zones", "Zones", zones_list, zones_apply),
+        "zones": Domain("zones", "Zones", zones_list, zones_apply, ops=("set", *ZONE_MAP_OPS)),
         "bindings": Domain(
             "bindings",
             "Gestures, voice commands and face triggers",
