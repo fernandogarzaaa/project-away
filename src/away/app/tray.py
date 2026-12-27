@@ -7,7 +7,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from away import config as cfgmod
 from away import paths
@@ -222,7 +222,7 @@ def menu_safe(name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
 
         else:
             raise TypeError(f"menu_safe: {fn!r} takes {n} arguments; a pystray menu action takes 0 to 2")
-        return functools.wraps(fn)(wrapper)
+        return functools.wraps(fn)(cast(Any, wrapper))  # cast: mypy 2.5 cannot unify the arity variants
 
     return deco
 

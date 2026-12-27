@@ -2018,9 +2018,10 @@ class AwayApp:  # pragma: no cover - device threads; exercised manually on real 
         share = self.camera_share
         self._wait_devices_free()
         share.clear_owner()
-        share.ack_released(devices)
         who = _requester(share)
         self.camera_in_use_by = borrower_label(who)  # v0.1.21: tray + Agent Link say who has the camera
+        # v0.1.36: say who has the camera BEFORE acknowledging, so the borrower never sees the cameras free while
+        # the tray and Agent Link still say nobody borrowed them (also a Windows CI race)
         self.bus.publish(
             "camera.handover",
             {
@@ -2031,6 +2032,7 @@ class AwayApp:  # pragma: no cover - device threads; exercised manually on real 
                 "status": in_use_status(who),
             },
         )
+        share.ack_released(devices)
         while not self.stop_event.is_set() and _still_requested(share, self.stop_event.wait):
             self.stop_event.wait(0.5)
             share.ack_released(devices)  # keep the acknowledgement fresh (it goes stale after 5 s)
