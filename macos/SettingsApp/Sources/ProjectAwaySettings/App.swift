@@ -137,6 +137,16 @@ struct ContentView: View {
 
     @ViewBuilder
     private var detail: some View {
+        VStack(spacing: 0) {
+            if let problem = store.document?.load_problem, !problem.isEmpty {
+                ProblemBanner(text: problem)
+            }
+            page
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
         if let err = store.loadError, store.document == nil {
             LoadFailed(message: err)
         } else if store.document == nil {
@@ -148,6 +158,21 @@ struct ContentView: View {
         } else {
             Text("Select a section").foregroundStyle(.secondary)
         }
+    }
+}
+
+// v0.1.37: the settings file had a mistake, so the window opened on the default settings
+struct ProblemBanner: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.callout)
+            .foregroundStyle(Color.orange)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color.orange.opacity(0.12))
     }
 }
 

@@ -380,6 +380,9 @@ def build_document(model: Any, platform: str | None = None) -> dict[str, Any]:
         "cameras": _cameras(model),
         "permissions": permissions(plat),
         "commands": commands(model.path),
+        # v0.1.37: the settings file could not be read and the window opened on the defaults: the native window
+        # shows this sentence at the top (the Tk window already shows it in its status line)
+        "load_problem": str(getattr(model, "load_problem", "") or ""),
     }
 
 
@@ -531,6 +534,7 @@ def set_values(changes: Any, path: Path | None = None, platform: str | None = No
     if not errors and changes:
         try:
             saved = str(model.save())
+            model.load_problem = ""  # the file was written again and reads fine now: drop the warning
         except ValueError as exc:
             errors[""] = str(exc)
     out: dict[str, Any] = {"ok": not errors, "errors": errors, "saved": saved}
