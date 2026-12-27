@@ -3,6 +3,21 @@
 Release notes for Project Away, newest first. The newest release is summarised at the end of the
 [README](README.md). Downloads: https://github.com/fernandogarzaaa/project-away/releases
 
+## What's new in 0.1.38
+
+- **`away doctor` checks the downloads too**: it says when the speech model for voice typing is not downloaded
+  yet, and when the drive is too full for the downloads (about 1.6 GB on a typical install) it says how much to
+  free up before running setup, instead of setup failing part way.
+- **Misspelt settings get a "did you mean"**: a setting Project Away ignores because of a typo now shows the one it
+  probably meant, for example `hands.cursr (did you mean hands.cursor?)`, in `away doctor`, `away config show`,
+  setup and the warnings.
+- **Typing `away` on its own, or a misspelt command, gives a short answer**: `away doctr` says
+  "Did you mean: away doctor?", everyday words like `away start` point at `away tray`, and plain `away` shows
+  three examples, instead of a long list of command names.
+- **The newest version always stays "Latest" on the download page.** An older release that finishes building late
+  (one waited hours for a Mac build machine) no longer takes the "Latest" label, so the in-app updater and the
+  download link always offer the newest version.
+
 ## What's new in 0.1.37
 
 - **The Mac Settings window says when your settings file had a mistake.** It opens on the default settings (as
