@@ -18,6 +18,7 @@ glue lives in `away/agentlink/integrations.py` (tests: `tests/test_v0120_release
       `gesture_studio` extensions. Its switches and sliders are agent settings.
 - [x] Settings window tab counts follow the notebook (`len(w._scrollers) == len(nb.tabs())`).
 - [x] `config.AppConfig`: all sections merged; `CONFIG_VERSION` unchanged (new sections are additive).
-- [ ] Not done: an agent op that edits Studio's zone *maps* (draw "ignore here" rectangles), and feeding
+- [x] v0.1.36: an agent op edits Studio's zone *maps* (`zones` domain, ops `ignore` / `allow` / `clear`).
+- [ ] Not done: feeding
       Studio's "That was wrong" button (Settings process) into the tray app's `feedback.wrong` (needs IPC
       between the two processes; the voice command "that was wrong" already reaches agents).

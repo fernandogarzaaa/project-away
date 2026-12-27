@@ -1563,7 +1563,10 @@ camera lease as the Tuning tab's live view (`away.app.camera_share`), so the cam
   stopped with `zones.block_cursor: true` (default off: a cursor that freezes at a zone edge feels like a dead
   mouse, and keeping clicks out of an area is what zones are for). Maps are saved per camera (the primary camera's
   name) and per bindings profile, falling back camera+profile → camera+default → any camera+profile → any
-  camera+default.
+  camera+default. Since v0.1.36 an agent with "Change my settings" can edit the map too ("ignore my hand in the
+  bottom left of the camera"): `{"domain": "zones", "op": "ignore"|"allow", "key": "map", "value": [left, top,
+  right, bottom]}` or `"op": "clear"`. You approve it first, Undo puts the map back, and an agent can never leave
+  less than a quarter of the picture where gestures work.
 * **What the recogniser sees** (`away/studio/engine.py`): per-class bars including *No gesture*, the top
   candidate (shown as *Not sure* below the gesture's threshold), the per-gesture state (idle → arming →
   firing → cooldown; *recognized* = seen but switched off or in an ignored area), a 5-second timeline with fired
