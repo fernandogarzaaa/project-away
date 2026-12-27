@@ -136,7 +136,8 @@ Extras if you want less: `[hands]`, `[face]`, `[voice]`, `[control]`, `[tray]`, 
 `away calibrate` / `away train`), `[parakeet]` (NVIDIA NeMo ASR, large), `[winrt]` (Windows only: the WinRT
 MediaCapture camera backend, the API the Windows Camera app uses; included in `[all]`, installs nothing elsewhere).
 
-`away doctor` prints which extras, models and folders it can see.
+`away doctor` says in plain words what works, what is missing and the one command that fixes each piece.
+`away doctor --json` (also what scripts and pipes get) lists every extra, model and folder it can see.
 
 ## Option B — Windows installer (one click)
 
