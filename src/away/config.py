@@ -1337,6 +1337,45 @@ def load(path: Path | None = None) -> tuple[AppConfig, list[str]]:
     return from_dict(data)
 
 
+BROKEN_SUFFIX = ".broken"
+
+
+def recover_unreadable(p: Path, exc: BaseException) -> tuple[AppConfig, str]:
+    """v0.1.36: the settings file (and its backup) cannot be read. Keep a copy of it as ``config.yaml.broken`` and
+    start with the default settings, instead of the app refusing to start. Returns (defaults, a plain-words note).
+
+    The original file is left in place untouched; the copy is what survives if the user later saves new settings."""
+    import shutil
+
+    kept = p.with_name(p.name + BROKEN_SUFFIX)
+    copied = False
+    with contextlib.suppress(OSError):
+        if p.exists():
+            shutil.copy2(p, kept)
+            copied = True
+    where = ""
+    mark = getattr(exc, "problem_mark", None)
+    if mark is not None and getattr(mark, "line", None) is not None:
+        where = f" (near line {int(mark.line) + 1})"
+    cfg, _ = from_dict(None)
+    note = f"Your settings file has a mistake{where}, so Project Away started with its default settings."
+    if copied:
+        note += f" A copy of your file was kept as {kept.name}."
+    return cfg, note
+
+
+def load_or_defaults(path: Path | None = None) -> tuple[AppConfig, list[str], str]:
+    """:func:`load`, but an unreadable settings file never stops the app: (config, notes, problem) where
+    ``problem`` is "" or the plain-words note from :func:`recover_unreadable`."""
+    p = path or config_path()
+    try:
+        cfg, notes = load(p)
+    except (OSError, yaml.YAMLError, ValueError, TypeError) as exc:
+        cfg, problem = recover_unreadable(p, exc)
+        return cfg, [], problem
+    return cfg, notes, ""
+
+
 def config_path() -> Path:
     """The config file in use (``AWAY_CONFIG`` overrides the per-OS default)."""
     return Path(os.environ.get("AWAY_CONFIG") or paths.config_file())

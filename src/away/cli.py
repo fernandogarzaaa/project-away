@@ -37,7 +37,7 @@ def _models_dir(cfg: cfgmod.AppConfig) -> Path:
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
-    cfg, unknown = cfgmod.load()
+    cfg, unknown, problem = cfgmod.load_or_defaults()
     info: dict[str, object] = {
         "version": __version__,
         "python": sys.version.split()[0],
@@ -50,12 +50,88 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             for n in ("hand_landmarker.task", "face_landmarker.task", "gesture_tcn.onnx", "static_pose.npz")
         },
         "unknown_config_keys": unknown,
+        "config_problem": problem,
     }
     from away.hands.runtime import bundled_model
 
     info["bundled_models"] = {n: bundled_model(n) is not None for n in ("static_pose.npz", "gesture_tcn.onnx")}
-    print(json.dumps(info, indent=2, default=str))
+    if _doctor_wants_json(args):
+        print(json.dumps(info, indent=2, default=str))
+    else:
+        from away.app.frozen import is_frozen
+
+        print("\n".join(doctor_lines(info, frozen=is_frozen())))
     return 0
+
+
+# v0.1.36: `away doctor` in a terminal speaks plain words, with one fix per missing piece. Scripts, pipes and
+# `--json` still get the JSON (unchanged keys).
+DOCTOR_FEATURES: tuple[tuple[tuple[str, ...], str, str], ...] = (
+    # (EXTRAS keys, what it does in plain words, the pip extra that brings it)
+    (("hands/face", "runtime models"), "Hand and face tracking", "hands"),
+    (("voice",), "Voice typing and voice commands", "voice"),
+    (("control",), "Moving the mouse and typing", "control"),
+    (("tray",), "Tray icon", "tray"),
+    (("settings window",), "Settings window", ""),
+)
+DOCTOR_MODELS = {
+    "hand_landmarker.task": "Hand tracking model",
+    "face_landmarker.task": "Face tracking model",
+}
+
+
+def _doctor_wants_json(args: argparse.Namespace) -> bool:
+    if getattr(args, "json", False):
+        return True
+    if getattr(args, "plain", False):
+        return False
+    try:
+        return not sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return True
+
+
+def doctor_lines(info: dict[str, Any], frozen: bool = False) -> list[str]:
+    """The doctor report in plain words: what works, what is missing, and the one thing that fixes each."""
+    extras: dict[str, dict[str, bool]] = info.get("extras") or {}  # type: ignore[assignment]
+    models: dict[str, bool] = info.get("models") or {}  # type: ignore[assignment]
+    lines = [f"Project Away {info.get('version', '?')} check-up", ""]
+    problems = 0
+    if info.get("config_problem"):  # v0.1.36: a settings file with a typo (the app runs on defaults)
+        problems += 1
+        lines.append(f"  PROBLEM  {info['config_problem']} Fix: correct the file, or delete it to start fresh")
+    for keys, label, extra in DOCTOR_FEATURES:
+        missing = [m for key in keys for m, ok in (extras.get(key) or {}).items() if not ok]
+        if not missing:
+            lines.append(f"  OK       {label}")
+            continue
+        problems += 1
+        if frozen:
+            fix = "reinstall Project Away from the download page"
+        elif not extra:
+            fix = "install Python with Tk (python.org installers include it; Linux: the python3-tk package)"
+        else:
+            fix = f'pip install "project-away[{extra}]"'
+        lines.append(f"  MISSING  {label}. Fix: {fix}")
+    for name, label in DOCTOR_MODELS.items():
+        if name not in models:
+            continue
+        if models[name]:
+            lines.append(f"  OK       {label}")
+        else:
+            problems += 1
+            setup = "ProjectAway setup" if frozen else "away setup"
+            lines.append(f"  MISSING  {label} (not downloaded yet). Fix: {setup}")
+    unknown = list(info.get("unknown_config_keys") or [])  # type: ignore[call-overload]
+    if unknown:
+        shown = ", ".join(str(k) for k in unknown[:5]) + (" ..." if len(unknown) > 5 else "")
+        lines.append(f"  NOTE     Your settings file has {len(unknown)} setting(s) Project Away ignores: {shown}")
+    lines.append("")
+    lines.append("Everything looks good." if problems == 0 else f"{problems} thing(s) to fix (see Fix: above).")
+    lines.append(f"Settings file: {info.get('config', '')}")
+    lines.append(f"Data folder:   {info.get('data_dir', '')}")
+    lines.append("For the full details: away doctor --json")
+    return lines
 
 
 def cmd_hardware(args: argparse.Namespace) -> int:
@@ -1699,7 +1775,11 @@ def build_parser() -> argparse.ArgumentParser:
     gp.add_argument("--connections", type=int, default=8, metavar="N")
     gp.set_defaults(fn=cmd_gpu)
 
-    sub.add_parser("doctor", help="show installed extras, models and paths").set_defaults(fn=cmd_doctor)
+    dp = sub.add_parser("doctor", help="check what is installed and say how to fix anything missing")
+    dfmt = dp.add_mutually_exclusive_group()
+    dfmt.add_argument("--json", action="store_true", help="machine-readable output (the default when piped)")
+    dfmt.add_argument("--plain", action="store_true", help="plain words even when piped")
+    dp.set_defaults(fn=cmd_doctor)
     cu = sub.add_parser("cursor", help="reset: put the mouse pointer back to its normal size")
     cu.add_argument("action", choices=["reset"])
     cu.set_defaults(fn=cmd_cursor)

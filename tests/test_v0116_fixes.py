@@ -781,7 +781,8 @@ def test_runner_hands_over_only_after_the_devices_are_free() -> None:
     )
     app.stop_event.wait = lambda s: None  # type: ignore[method-assign]
     app._wait_handover([0, 1])
-    assert order[:3] == ["wait_free", "clear_owner", "ack"]
+    # v0.1.36: who has the camera is published before the acknowledgement the borrower waits on
+    assert order[:4] == ["wait_free", "clear_owner", "publish camera.handover True", "ack"]
     assert order.count("ack") == 2  # the acknowledgement is kept fresh while the borrower works
     assert order[-1] == "publish camera.handover False"
 
@@ -1009,9 +1010,9 @@ def test_palm_scroll_suppression_still_ends_auto_scroll() -> None:
 # =============================================================================== 7. version
 def test_version_is_0_1_17() -> None:
     root = Path(__file__).resolve().parents[1]
-    assert __version__ == "0.1.35"
-    assert 'version = "0.1.35"' in (root / "pyproject.toml").read_text()
-    assert '#define AppVersion "0.1.35"' in (root / "packaging" / "windows" / "away.iss").read_text()
-    assert '"AWAY_VERSION", "0.1.35"' in (root / "packaging" / "pyinstaller" / "away.spec").read_text()
+    assert __version__ == "0.1.36"
+    assert 'version = "0.1.36"' in (root / "pyproject.toml").read_text()
+    assert '#define AppVersion "0.1.36"' in (root / "packaging" / "windows" / "away.iss").read_text()
+    assert '"AWAY_VERSION", "0.1.36"' in (root / "packaging" / "pyinstaller" / "away.spec").read_text()
     for script in ("linux/build_appimage.sh", "linux/build_deb.sh", "macos/build_dmg.sh"):
-        assert 'VERSION="${1:-0.1.35}"' in (root / "packaging" / script).read_text()
+        assert 'VERSION="${1:-0.1.36}"' in (root / "packaging" / script).read_text()

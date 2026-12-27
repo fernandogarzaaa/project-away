@@ -144,8 +144,10 @@ def test_model_loads_from_path_and_reports_invalid(tmp_path):
     p.write_text("voice: {mode: toggle}\n")
     assert SettingsModel(path=p).voice_value("voice.mode") == "toggle"
     p.write_text("voice: {mode: nope}\n")
-    with pytest.raises(ValueError):
-        SettingsModel(path=p)
+    # v0.1.36: an invalid file opens on defaults with a plain-words note (a copy is kept) instead of no window
+    m = SettingsModel(path=p)
+    assert "default settings" in m.load_problem and m.voice_value("voice.mode") != "nope"
+    assert (tmp_path / "c.yaml.broken").exists()
 
 
 def test_live_test_indicator_text(model):
