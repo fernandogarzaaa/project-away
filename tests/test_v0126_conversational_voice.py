@@ -430,7 +430,10 @@ def test_before_and_after_numbers(tmp_path) -> None:
     assert after["endpoint"] < before["endpoint"] - 150  # 700 -> 450 ms pause
     assert after["route"] < 50 < before["route"]  # no routing call for a plain question
     assert after["first_audio"] < before["first_audio"] - 100  # the voice was loaded while you spoke
-    assert after["total"] < before["total"] * 0.7
+    # v0.1.37: compare the time saved, not a ratio. A busy CI machine (macOS runner, 2026-12-27) adds the same
+    # overhead to both runs, which pushed a 0.7 ratio over the line (1628 vs 2306 ms) while ~680 ms were still saved.
+    # The three fixes above save ~620 ms at this scale; without them the difference is ~0.
+    assert before["total"] - after["total"] > 400
 
 
 def _bench() -> Any:

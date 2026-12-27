@@ -15,6 +15,8 @@ the tray adds :func:`menu_items` and :func:`hook_updates`; nothing else in the a
 from __future__ import annotations
 
 import contextlib
+import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -179,6 +181,7 @@ class LiveAgentHost:
             "answered": f"{who} answered",
         }.get(kind, f"{kind}: {detail}")
         self.attempts = [*self.attempts[-19:], {"at": time.time(), "kind": kind, "target": target, "text": text}]
+        save_attempts(self.data_dir, self.attempts)  # v0.1.37: Settings > Live agent shows them (another process)
         if kind in ("expired", "dropped", "failed") or (kind == "listening" and self.mine(target)):
             self._show(text)
 
@@ -339,6 +342,54 @@ class _LiveTalk:
 
     def on_attempt(self, kind: str, target: str, detail: str) -> None:
         self.host.note_attempt(kind, target, detail)
+
+
+# ------------------------------------------------------------------------------------------------ wake attempts file
+ATTEMPTS_FILE = "attempts.json"  # in <data>/liveagent/, next to turns.jsonl
+ATTEMPT_KEYS = ("at", "kind", "text")  # the target id stays in memory; the sentence already names who
+
+
+def attempts_path(data_dir: Path) -> Path:
+    return Path(data_dir) / "liveagent" / ATTEMPTS_FILE
+
+
+def save_attempts(data_dir: Path, attempts: list[dict[str, Any]]) -> None:
+    """v0.1.37: the running app keeps its last wake attempts in a small file so the Settings window (a separate
+    process) can show them in the Live agent tab. Best effort: a failed write never gets in the way of talking."""
+    p = attempts_path(data_dir)
+    rows = [{k: a.get(k) for k in ATTEMPT_KEYS} for a in attempts[-20:]]
+    tmp = p.with_name(f"{p.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(rows), encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+
+
+def load_attempts(data_dir: Path, n: int = 10) -> list[dict[str, Any]]:
+    """The last ``n`` wake attempts the running app saved, newest first (``[]`` when there are none or the file
+    cannot be read)."""
+    try:
+        rows = json.loads(attempts_path(data_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(rows, list):
+        return []
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        if not isinstance(r, dict) or not isinstance(r.get("text"), str):
+            continue
+        try:
+            at = float(r.get("at") or 0.0)
+        except (TypeError, ValueError):
+            at = 0.0
+        out.append({"at": at, "kind": str(r.get("kind") or ""), "text": r["text"]})
+    # Newest first. The file is written oldest first, so equal times (Windows' clock ticks every ~15 ms, so two
+    # attempts in a row can share one) keep their file order as the tie-break instead of coming out reversed.
+    ordered = sorted(enumerate(out), key=lambda p: (p[1]["at"], p[0]), reverse=True)
+    return [r for _, r in ordered][: max(0, n)]
 
 
 # ------------------------------------------------------------------------------------------------ Agent Link domain
